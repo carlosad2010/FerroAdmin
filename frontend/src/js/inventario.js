@@ -1,5 +1,8 @@
 import { api, ErrorApi } from './api.js';
 import { cerrarSesion } from './auth.js';
+import { esc, icono, precio as precioCOP } from './componentes/formato.js';
+import { abrirModal, campo, marcar } from './componentes/modal.js';
+
 
 // Vista de inventario (T04): tabla, búsqueda en tiempo real, filtro por categoría,
 // paginación y formularios de crear, editar, ajustar stock y eliminar.
@@ -9,23 +12,11 @@ const ESPERA_BUSQUEDA_MS = 300; // debounce de la búsqueda (§1.2)
 const PRODUCTOS_POR_PAGINA = 10;
 const STOCK_BAJO = 5; // con este stock o menos, la insignia es "Stock bajo"
 
-// Pesos sin decimales ("$ 28.500"); si el precio tiene centavos, siempre con dos ("$ 28.500,50").
-const formatoEntero = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
-const formatoDecimal = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 2 });
-const formatoPrecio = {
-  format: (precio) => (Number.isInteger(precio) ? formatoEntero : formatoDecimal).format(precio),
-};
+
 
 // Estado de la vista. Se reinicia cada vez que se entra a #/inventario.
 let raiz;
 let estado;
-
-const icono = (nombre, extra = '') =>
-  `<svg class="icono ${extra}" aria-hidden="true" focusable="false"><use href="/iconos.svg#${nombre}" /></svg>`;
-
-// Los datos de la API se escriben con innerHTML: siempre pasan por aquí.
-const esc = (valor) =>
-  String(valor).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const $ = (selector) => raiz.querySelector(selector);
 
@@ -118,7 +109,7 @@ const fila = (p) => `
   <tr>
     <td data-label="Producto">${esc(p.nombre)}</td>
     <td data-label="Categoría">${p.categoria ? esc(p.categoria.nombre) : 'Sin categoría'}</td>
-    <td data-label="Precio" class="numero">${esc(formatoPrecio.format(p.precio))}</td>
+    <td data-label="Precio" class="numero">${esc(precioCOP(p.precio))}</td>
     <td data-label="Stock" class="numero">${p.stock}</td>
     <td data-label="Estado">${insignia(p.stock)}</td>
     <td class="acciones">
@@ -153,7 +144,7 @@ const tarjetaProducto = (p) => {
         <p class="producto-categoria">${p.categoria ? esc(p.categoria.nombre) : 'Sin categoría'}</p>
         <h3>${esc(p.nombre)}</h3>
         <div class="producto-resumen">
-          <strong>${esc(formatoPrecio.format(p.precio))}</strong>
+          <strong>${esc(precioCOP(p.precio))}</strong>
           <span>${p.stock} ${p.stock === 1 ? 'unidad' : 'unidades'}</span>
         </div>
         ${insignia(p.stock)}
@@ -266,131 +257,23 @@ const opcionesCategoria = (seleccionada) =>
     .map((c) => `<option value="${c.id}"${c.id === seleccionada ? ' selected' : ''}>${esc(c.nombre)}</option>`)
     .join('');
 
-// ---------- Modal ----------
+// ---------- Modal de esta vista ----------
 
-const campo = (id, etiqueta, control) => `
-  <div class="campo">
-    <label for="${id}">${etiqueta}</label>
-    ${control}
-    <p class="error" id="error-${id}" aria-live="polite"></p>
-  </div>
-`;
+// Qué hace inventario.js cuando un modal termina bien: mostrar el aviso y recargar la tabla.
+const alExito = async (texto) => {
+  avisar(texto);
+  await cargarProductos();
+};
 
-// Escribe el mensaje bajo el campo del modal. Devuelve true si el campo es válido.
-function marcar(form, id, mensaje) {
-  const control = form.querySelector(`#${id}`);
-  const error = form.querySelector(`#error-${id}`);
-  if (!control || !error) return false;
-  error.textContent = mensaje;
-  control.setAttribute('aria-invalid', mensaje ? 'true' : 'false');
-  return mensaje === '';
-}
-
-/**
- * Abre un modal con un formulario. `alConfirmar(form)` devuelve el texto de éxito
- * o lanza un error. Devuelve '' (sin llamar a la API) si la validación local falla.
- */
-function abrirModal({
-  titulo,
-  cuerpo,
-  textoAccion,
-  claseAccion = 'btn-primario',
-  alConfirmar,
-  alCerrar,
-}) {
-  const origen = document.activeElement;
-  const fondo = document.createElement('div');
-  fondo.className = 'modal-fondo';
-  fondo.innerHTML = `
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
-      <h2 id="modal-titulo">${titulo}</h2>
-      <form novalidate>
-        ${cuerpo}
-        <p class="error" id="error-modal" aria-live="polite"></p>
-        <div class="modal-acciones">
-          <button class="btn btn-secundario" type="button" data-cerrar>Cancelar</button>
-          <button class="btn ${claseAccion}" type="submit">${textoAccion}</button>
-        </div>
-      </form>
-    </div>
-  `;
-  raiz.append(fondo);
-
-  const form = fondo.querySelector('form');
-  const enfocables = () =>
-    [...fondo.querySelectorAll('input, select, button')].filter((el) => !el.disabled);
-
-  const cerrar = () => {
-    fondo.remove();
-    alCerrar?.();
-    // El foco vuelve al botón que abrió el modal; si la tabla se repintó, al de "Nuevo producto".
-    (origen?.isConnected ? origen : $('#btn-nuevo'))?.focus();
-  };
-
-  fondo.addEventListener('mousedown', (evento) => {
-    if (evento.target === fondo) cerrar();
+// El modal compartido no sabe nada de productos. Este adaptador le entrega lo propio de
+// esta pantalla: dónde insertarse, a quién devolver el foco y qué hacer al terminar bien.
+const abrirModalInventario = (opciones) =>
+  abrirModal({
+    contenedor: raiz,
+    focoAlCerrar: () => $('#btn-nuevo'),
+    alExito,
+    ...opciones,
   });
-  fondo.querySelector('[data-cerrar]').addEventListener('click', cerrar);
-
-  fondo.addEventListener('keydown', (evento) => {
-    if (evento.key === 'Escape') {
-      cerrar();
-      return;
-    }
-    if (evento.key !== 'Tab') return;
-
-    // El foco no sale del modal mientras está abierto.
-    const lista = enfocables();
-    const primero = lista[0];
-    const ultimo = lista[lista.length - 1];
-    if (evento.shiftKey && document.activeElement === primero) {
-      evento.preventDefault();
-      ultimo.focus();
-    } else if (!evento.shiftKey && document.activeElement === ultimo) {
-      evento.preventDefault();
-      primero.focus();
-    }
-  });
-
-  form.addEventListener('submit', async (evento) => {
-    evento.preventDefault();
-    const enviar = form.querySelector('button[type="submit"]');
-    form.querySelector('#error-modal').textContent = '';
-    enviar.disabled = true;
-
-    try {
-      const exito = await alConfirmar(form);
-      if (!exito) {
-        enviar.disabled = false;
-        form.querySelector('[aria-invalid="true"]')?.focus();
-        return;
-      }
-      cerrar();
-      avisar(exito);
-      await cargarProductos();
-    } catch (error) {
-      enviar.disabled = false;
-      if (error.codigo === 'NO_AUTENTICADO') return;
-
-      // Los errores de validación de la API se muestran bajo su campo (§3.2).
-      let sinCampo = error.detalles?.length ? '' : mensajeDe(error);
-      for (const detalle of error.detalles ?? []) {
-        if (!form.querySelector(`#error-${detalle.campo}`)) sinCampo = detalle.mensaje;
-        else marcar(form, detalle.campo, detalle.mensaje);
-      }
-      // 409 por nombre repetido: el mensaje va en el campo nombre.
-      if (error.codigo === 'CONFLICTO' && form.querySelector('#nombre')) {
-        marcar(form, 'nombre', error.message);
-        sinCampo = '';
-      }
-      form.querySelector('#error-modal').textContent = sinCampo;
-      form.querySelector('[aria-invalid="true"]')?.focus();
-    }
-  });
-
-  (form.querySelector('input, select') ?? fondo.querySelector('[data-cerrar]')).focus();
-  return form;
-}
 
 // ---------- Formularios ----------
 
@@ -422,8 +305,9 @@ function abrirFormularioProducto(producto) {
   const editando = Boolean(producto);
   let urlTemporal;
 
-  const form = abrirModal({
+  const form = abrirModalInventario({
     titulo: editando ? 'Editar producto' : 'Nuevo producto',
+    campoConflicto: 'nombre', // un 409 por nombre repetido se muestra bajo el campo Nombre
     textoAccion: editando ? 'Guardar cambios' : 'Crear producto',
     cuerpo:
       campo('nombre', 'Nombre',
@@ -528,7 +412,7 @@ function abrirFormularioProducto(producto) {
 }
 
 function abrirAjusteStock(producto) {
-  abrirModal({
+  abrirModalInventario({
     titulo: `Ajustar stock de ${esc(producto.nombre)}`,
     textoAccion: 'Registrar',
     cuerpo:
@@ -552,7 +436,7 @@ function abrirAjusteStock(producto) {
 }
 
 function abrirConfirmacionEliminar(producto) {
-  abrirModal({
+  abrirModalInventario({
     titulo: 'Eliminar producto',
     textoAccion: 'Eliminar',
     claseAccion: 'btn-peligro',
