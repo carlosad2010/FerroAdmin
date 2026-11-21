@@ -1,8 +1,10 @@
 /* ==========================================================================
    FerroAdmin · Login y registro: pantalla dividida
-   Izquierda: panel de marca oscuro con patrón isométrico, torre de cubos y
-   fichas flotantes. Derecha: formulario en tarjeta.
-   Mobile-first: en móvil solo hay una franja de marca arriba y el formulario.
+   Izquierda: panel de marca oscuro con patrón isométrico y una sola
+   ilustración (torre de cubos y fichas dentro de un único SVG, .auth-escena).
+   Derecha: formulario en tarjeta.
+   Mobile-first: en móvil hay una franja de marca con la ilustración pequeña
+   arriba y el formulario debajo.
    Solo usa tokens; las animaciones se desactivan con prefers-reduced-motion
    (base.css).
    ========================================================================== */
@@ -24,8 +26,6 @@
   gap: var(--espacio-5);
   padding: var(--espacio-3);
   overflow: hidden;
-  color: var(--color-lateral-texto);
-  background: var(--color-panel);
   color: var(--color-lateral-texto);
   background: var(--color-panel);
 }
@@ -60,10 +60,9 @@
 .cubo-acento-izq { fill: var(--cubo-acento-izquierda); }
 .cubo-acento-der { fill: var(--cubo-acento-derecha); }
 
-/* Titular, texto, escena y pie: solo desde tablet */
+/* Titular, texto y pie: solo desde tablet */
 .auth-marca-cuerpo,
-.auth-marca-pie,
-.auth-escena { display: none; }
+.auth-marca-pie { display: none; }
 
 .auth-titular {
   max-width: 28rem;
@@ -104,43 +103,43 @@
   box-shadow: none;
 }
 
-/* --- Fichas flotantes (decorativas, dentro de .auth-escena) --------------- */
+/* --- Ilustración única (un solo <svg>, viewBox fijo) ----------------------
+   Se escala como una sola pieza: el ancho manda y la altura sale sola, así que
+   la torre y las fichas nunca se superponen ni se descuadran. */
 
-.auth-ficha {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.625rem 1rem 0.625rem 0.625rem;
-  color: var(--color-lateral-texto);
-  background: color-mix(in srgb, var(--color-tarjeta) 9%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-tarjeta) 18%, transparent);
-  border-radius: var(--radio-lg);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  box-shadow: var(--sombra-lg);
-  animation: flotar 7s ease-in-out infinite alternate;
+.auth-escena {
+  display: block;
+  width: min(100%, 9rem);
+  height: auto;
+  margin: 0 auto;
 }
 
-.auth-ficha strong { display: block; font-size: var(--texto-sm); line-height: 1.2; }
-.auth-ficha small { display: block; font-size: var(--texto-xs); color: var(--color-lateral-suave); }
+.auth-ficha { animation: flotar 7s ease-in-out infinite alternate; }
+.auth-ficha-1 { animation-duration: 6s; }
+.auth-ficha-2 { animation-duration: 8s; animation-delay: -2s; }
+.auth-ficha-3 { animation-duration: 7s; animation-delay: -4s; }
 
-.auth-ficha-icono {
-  display: grid;
-  place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  color: var(--color-sobre-acento);
-  background: var(--color-acento);
-  border-radius: var(--radio-md);
+.auth-ficha-fondo {
+  fill: color-mix(in srgb, var(--color-tarjeta) 12%, transparent);
+  stroke: color-mix(in srgb, var(--color-tarjeta) 22%, transparent);
+  stroke-width: 1;
 }
+.auth-ficha-icono { fill: var(--color-acento); }
+.auth-ficha-icono-ok { fill: var(--color-exito); }
+.auth-ficha-icono-info { fill: var(--cubo-cara-superior); }
 
-.auth-ficha-icono-ok { color: var(--color-panel); background: var(--color-exito); }
-.auth-ficha-icono-info { color: var(--color-panel); background: var(--cubo-cara-superior); }
+.auth-ficha-simbolo {
+  fill: none;
+  stroke: var(--color-sobre-acento);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.auth-ficha-icono-ok + .auth-ficha-simbolo,
+.auth-ficha-icono-info + .auth-ficha-simbolo { stroke: var(--color-panel); }
 
-.auth-ficha-1 { top: 4%; left: 0; animation-duration: 6s; }
-.auth-ficha-2 { top: 38%; right: 0; animation-duration: 8s; animation-delay: -2s; }
-.auth-ficha-3 { bottom: 4%; left: 6%; animation-duration: 7s; animation-delay: -4s; }
+.auth-ficha-titulo { font-size: 12.5px; font-weight: 700; fill: var(--color-lateral-texto); }
+.auth-ficha-detalle { font-size: 10.5px; fill: var(--color-lateral-suave); }
 
 /* --- Formulario ---------------------------------------------------------- */
 
@@ -217,6 +216,12 @@
 .auth .btn .icono { transition: transform var(--transicion); }
 .auth .btn:hover .icono { transform: translateX(4px); }
 
+/* --- Celular grande y tablet vertical: ilustración mediana --- */
+
+@media (min-width: 640px) {
+  .auth-escena { width: min(100%, 14rem); }
+}
+
 /* --- Tablet y escritorio -------------------------------------------------- */
 
 @media (min-width: 900px) {
@@ -234,19 +239,10 @@
   .auth-marca-cuerpo,
   .auth-marca-pie { display: block; }
 
+  /* Grande: el ancho manda, pero nunca más alto que el 42 % de la pantalla */
   .auth-escena {
-    display: block;
-    position: relative;
     width: min(100%, 34rem);
-    height: clamp(13rem, 40vh, 22rem);
-    margin: 0 auto;
-  }
-
-  .auth-torre {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
+    max-height: 42vh;
   }
 
   .auth-panel { padding: var(--espacio-5); }
@@ -262,10 +258,9 @@
   .auth-marca { padding: var(--espacio-4); }
   .auth-panel { min-height: 0; padding: var(--espacio-3); }
 
-  .auth-escena { height: clamp(11rem, 38vh, 16rem); }
+  .auth-escena { max-height: 34vh; }
   .auth-texto { display: none; }
 
-  .auth-escena { display: none; }
   .auth-formulario { padding: var(--espacio-3); }
   .auth-subtitulo { margin-bottom: var(--espacio-3); }
   .auth .campo { margin-bottom: var(--espacio-2); }
