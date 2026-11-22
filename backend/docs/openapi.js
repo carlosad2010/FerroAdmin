@@ -153,6 +153,7 @@ export const openapi = {
     { name: 'Categorías', description: 'Lista para el formulario y el filtro (§5.4). Requiere sesión.' },
     { name: 'Actividad', description: 'Actividad reciente del Dashboard. Requiere sesión y `dashboard:ver`.' },
     { name: 'Usuarios', description: 'Gestión de usuarios, roles y solicitudes. Requiere `usuarios:gestionar`.' },
+    { name: 'Tareas programadas', description: 'Tareas invocadas por Vercel Cron con secreto Bearer.' },
     { name: 'Autenticación', description: 'CAPTCHA, registro, inicio y cierre de sesión (§5.3).' },
     { name: 'Estado', description: 'Comprobación de que el servidor responde (§5.6).' },
   ],
@@ -886,6 +887,44 @@ export const openapi = {
       },
     },
 
+    '/api/tareas/stock-bajo': {
+      get: {
+        tags: ['Tareas programadas'],
+        summary: 'Revisar el stock y enviar la alerta diaria',
+        description:
+          'Vercel Cron la ejecuta una vez al día. Revisa stock bajo y agotados; solo envía correo cuando ENVIAR_ALERTAS_STOCK=true y hay faltantes, a los administradores activos actuales.',
+        security: [{ cronSecreto: [] }],
+        responses: {
+          200: json(
+            'Revisión completada',
+            {
+              type: 'object',
+              properties: {
+                data: {
+                  type: 'object',
+                  properties: {
+                    stockBajo: { type: 'integer', minimum: 0 },
+                    agotados: { type: 'integer', minimum: 0 },
+                    correoEnviado: { type: 'boolean' },
+                  },
+                },
+              },
+            },
+            { data: { stockBajo: 3, agotados: 1, correoEnviado: true } }
+          ),
+          401: error('Falta el secreto de Vercel Cron o no coincide', {
+            'Cron no autorizado': cuerpoError(
+              'NO_AUTENTICADO',
+              'Esta ruta solo la puede llamar la tarea programada'
+            ),
+          }),
+          500: error('Falló la consulta o el envío del correo', {
+            'Error interno': cuerpoError('ERROR_INTERNO', 'No se pudo revisar el stock bajo'),
+          }),
+        },
+      },
+    },
+
     // ----- Estado -----
     '/api/health': {
       get: {
@@ -910,6 +949,11 @@ export const openapi = {
         in: 'cookie',
         name: 'ferro_token',
         description: 'JWT en una cookie HttpOnly. Se obtiene con POST /api/auth/login; el navegador la envía sola.',
+      },
+      cronSecreto: {
+        type: 'http',
+        scheme: 'bearer',
+        description: 'Valor de CRON_SECRET enviado por Vercel Cron.',
       },
     },
 

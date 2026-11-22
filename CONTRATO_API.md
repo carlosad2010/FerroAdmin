@@ -1347,7 +1347,7 @@ Qué del contrato ya está en el código y qué falta. Se actualiza cuando cambi
 | 13 | README con instalación y demostración (T20) | ✅ Hecho | `README.md` en la raíz |
 | 14 | Validación de los datos del registro en el servidor (§5.2) | ❌ Pendiente → **T30** | Hoy el servidor solo comprueba que los campos vengan; solo el navegador valida |
 | 15 | Límite de intentos de login (`429 DEMASIADOS_INTENTOS`, §5.3) | ❌ Pendiente → **T64** (opcional) | `express-rate-limit` no está instalado. En Vercel el contador debe guardarse en la base (§11.1) |
-| 16 | Correo de stock bajo (T24, §11.3) | 🟡 En progreso → se completa en **T52** | La tarea programada existe pero solo escribe en los logs |
+| 16 | Correo de stock bajo (T24, §11.3) | ✅ Hecho (T52) | Aviso diario opcional a los administradores activos |
 | 17 | Quitar la dependencia `cors`, que no se usa | ⚪ Menor | `backend/package.json` |
 | 18 | Unificar `sql/migraciones/` y `sql/migrations/` | ✅ Hecho (T28) | Migraciones numeradas en una sola carpeta |
 | 19 | Registrar movimientos de inventario | ⚪ Menor → **T39** y **T48** | La tabla existe, pero el ajuste de stock no escribe en ella todavía |
@@ -1383,7 +1383,7 @@ El plan de trabajo v2 tiene **41 tareas, de la T27 a la T67**. El contrato defin
 | T49 | API de anulación de ventas | Carlos | ⚪ Planeada |
 | T50 | API de pedidos (correo al proveedor, estados y cierre) | Carlos | ⚪ Planeada |
 | T51 | API de gestión de usuarios | Aaron | ✅ Hecho |
-| T52 | Correo diario de stock faltante (completa T24) | Aaron | ⚪ Planeada |
+| T52 | Correo diario de stock faltante (completa T24) | Aaron | ✅ Hecho |
 | T53 | Pantalla POS | Rafaela | ⚪ Planeada |
 | T54 | Tirilla de 80 mm e historial de ventas | Rafaela | ⚪ Planeada |
 | T55 | Pantalla de pedidos | Aaron | ⚪ Planeada |
@@ -1504,7 +1504,7 @@ Al aprobar, marcar la casilla y, cuando estén las cuatro, cambiar el estado del
 | T21 Mejorar login | Rafaela | Recuperar clave por correo y correo de bienvenida | Hecho | §11.6 |
 | T22 Componente nuevo Productos | Aaron | Ver productos con su imagen; la imagen se carga por URL o desde el computador | Hecho | §11.2 |
 | T23 Deployar | Carlos y Andrés | Publicar el proyecto en Vercel | Hecho | §11.1 |
-| T24 Envío de correo con stock bajo | Aaron | Tarea programada que revisa el stock bajo y envía un correo (la v2.0 la deja en un solo aviso diario, T52) | **En progreso** (falta el correo) | §11.3 |
+| T24 Envío de correo con stock bajo | Aaron | Tarea programada que revisa el stock bajo y envía un correo (la v2.0 la deja en un solo aviso diario, T52) | Hecho (T52) | §11.3 |
 | T25 Cambiar contraseña desde el panel principal | Carlos | El usuario con sesión cambia su contraseña | Hecho | §11.5 |
 | T26 BD externa | Carlos | Usar una base de datos en la nube (Supabase) en lugar de la local | Hecho | §11.4 |
 
@@ -1557,23 +1557,24 @@ Variables de entorno (se configuran en Vercel y en `backend/.env`, nunca en el r
 - Errores de la imagen (en `POST` y `PUT`): `400 VALIDACION` (URL inválida, archivo que no es una imagen permitida, más de 4 MB, o URL y archivo juntos) y `500 ERROR_INTERNO` si Supabase Storage rechaza la subida.
 - Frontend: `#/productos` es el catálogo visual con las imágenes; `#/inventario` es la tabla. Las dos comparten la misma vista (`inventario.js`).
 
-### 11.3 Correo de stock bajo (T24 y T52) · en progreso
+### 11.3 Correo de stock bajo (T24 y T52) · hecho
 
 **Regla oficial de stock bajo:** un producto tiene stock bajo cuando tiene **entre 1 y 5 unidades**. Con 0 unidades está **agotado**; con 6 o más está **disponible**. Es la misma regla que usa la tabla del inventario (`STOCK_BAJO = 5` en `frontend/src/js/inventario.js`), el filtro `estado` de `GET /api/productos` y el Dashboard; si cambia, se cambia aquí y en el código a la vez.
 
 #### `GET /api/tareas/stock-bajo`
 
-Lo llama Vercel Cron **una sola vez al día, a las 7:00 a. m. hora de Colombia** (`0 12 * * *` en UTC, porque Vercel usa UTC; ver `vercel.json`). Hoy `vercel.json` todavía declara dos crons; la tarea **T52** deja uno solo. En el plan gratuito de Vercel cada cron puede ejecutarse como máximo una vez al día, con margen de hasta una hora. No se llama desde el frontend. En local, `server.js` programa la misma revisión con `node-cron`, también a las 7:00 a. m. hora de Colombia.
+Lo llama Vercel Cron **una sola vez al día, a las 7:00 a. m. hora de Colombia** (`0 12 * * *` en UTC, porque Vercel usa UTC; ver `vercel.json`). En el plan gratuito de Vercel cada cron puede ejecutarse como máximo una vez al día, con margen de hasta una hora. No se llama desde el frontend. En local, `server.js` programa la misma revisión con `node-cron`, también a las 7:00 a. m. hora de Colombia.
 
 - Acceso: cabecera `Authorization: Bearer <CRON_SECRET>`. Sin ella, o sin `CRON_SECRET` configurado, responde `401 NO_AUTENTICADO`.
-- **Hoy** revisa los productos con `stock BETWEEN 1 AND 5` y los **registra en los logs**. Responde `200 { "data": { "stockBajo": <cantidad> } }`.
-- **Falta (T52):** enviar un correo con dos listas, stock bajo y agotados (nombre y unidades), a **todos los administradores activos** (reemplaza a la variable propuesta `ALERTA_STOCK_PARA`), y no enviarlo si no hay productos con faltantes. Solo se envía si `ENVIAR_ALERTAS_STOCK=true` (§11.1). Cuando exista, la respuesta incluirá `agotados` y `correoEnviado`:
+- Revisa los productos con `stock BETWEEN 1 AND 5` y los agotados (`stock = 0`), y registra el resultado en los logs.
+- Si existen faltantes y `ENVIAR_ALERTAS_STOCK=true` (§11.1), envía **un solo correo** con listas separadas de productos con stock bajo y agotados (nombre y unidades) a todos los usuarios que actualmente tienen `rol = 'administrador'` y `activo = true`. Los destinatarios se consultan en la base de datos en cada ejecución; no se configura una lista manual. Si el indicador está desactivado o no hay productos faltantes, no envía correo.
+- La respuesta es `200` e incluye las cantidades y si se envió el correo:
 
 ```json
 { "data": { "stockBajo": 3, "agotados": 1, "correoEnviado": true } }
 ```
 
-Errores: `401 NO_AUTENTICADO`, `500 ERROR_INTERNO`.
+Errores: `401 NO_AUTENTICADO`; `500 ERROR_INTERNO` si falla la consulta, no hay administradores activos para notificar o el correo no se entrega a todos los destinatarios.
 
 ### 11.4 Base de datos externa (T26) · hecho
 

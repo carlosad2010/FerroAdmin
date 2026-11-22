@@ -133,11 +133,12 @@ Para que la aplicación arranque solo necesitas cambiar estas tres:
 | `JWT_SECRET` | Un texto largo y aleatorio. Para generarlo: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
 | `NODE_ENV` | `development` |
 
-Las demás activan funciones opcionales. Sin ellas todo lo demás funciona, y esa función muestra un error:
+Las demás activan funciones opcionales: algunas quedan desactivadas hasta configurar sus variables; otras muestran un error si se usan sin configuración:
 
 | Variables | Función que activan |
 |---|---|
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Correos de bienvenida, recuperación y aviso de cambio de clave |
+| `ENVIAR_ALERTAS_STOCK` | Enviar correo diario de stock solo con el valor explícito `true`; por defecto no envía |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET` | Subir imágenes desde el computador (la imagen por URL funciona sin esto) |
 | `FRONTEND_URL` | Dirección que usan los enlaces de los correos. En local, `http://localhost:5173` |
 | `DATABASE_SSL`, `CRON_SECRET` | Solo para Supabase y Vercel (ver más abajo) |
@@ -219,6 +220,7 @@ La aplicación completa (pantallas y API) se publica en un solo proyecto de Verc
 | `JWT_SECRET` | Un valor nuevo, largo y aleatorio |
 | `JWT_EXPIRA` | `8h` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Tu servidor de correo |
+| `ENVIAR_ALERTAS_STOCK` | `true` para habilitar las alertas diarias; usa `false` en pruebas |
 | `SUPABASE_URL` | `https://<proyecto>.supabase.co` |
 | `SUPABASE_SERVICE_ROLE_KEY` | La llave secreta de Supabase. **Solo en el servidor** |
 | `SUPABASE_STORAGE_BUCKET` | `productos` |
@@ -228,7 +230,7 @@ La aplicación completa (pantallas y API) se publica en un solo proyecto de Verc
 3. Despliega. Si cambias una variable después, haz **Redeploy**: no se aplica sola.
 4. Comprueba `https://<tu-proyecto>.vercel.app/api/health`.
 
-Vercel también ejecuta dos veces al día (8:00 y 16:00, hora de Colombia) la revisión de stock bajo, según `vercel.json`.
+Vercel ejecuta una revisión diaria de stock a las 7:00 a. m. (hora de Colombia). El correo solo se envía si `ENVIAR_ALERTAS_STOCK=true` y hay productos con stock bajo o agotados.
 
 > **Seguridad.** Las llaves de Supabase, la clave de la base de datos y la contraseña del correo no se suben nunca a GitHub ni se comparten por chat. Si una se expone, se genera una nueva y se cambia en Vercel.
 

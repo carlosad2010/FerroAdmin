@@ -15,6 +15,7 @@ import categoriasRoutes from '../routes/categorias.js';
 import productosRoutes from '../routes/productos.js';
 import actividadRoutes from '../routes/actividad.js';
 import usuariosRoutes from '../routes/usuarios.js';
+import tareasRoutes from '../routes/tareas.js';
 
 after(() => pool.end());
 
@@ -25,6 +26,7 @@ const MONTAJE = {
   '/api/productos': productosRoutes,
   '/api/actividad': actividadRoutes,
   '/api/usuarios': usuariosRoutes,
+  '/api/tareas': tareasRoutes,
 };
 
 const METODOS = ['get', 'post', 'put', 'patch', 'delete'];
@@ -75,7 +77,8 @@ test('cada operación tiene etiqueta, resumen y al menos una respuesta', () => {
   }
 });
 
-test('las rutas con sesión documentan el 401, y solo ellas', () => {
+test('las rutas protegidas documentan su autorización y el 401', () => {
+  const protegidasPorCron = ['GET /api/tareas/stock-bajo'];
   const publicas = [
     'GET /api/health',
     'GET /api/auth/captcha',
@@ -87,7 +90,10 @@ test('las rutas con sesión documentan el 401, y solo ellas', () => {
   ];
 
   for (const { nombre, op } of operaciones()) {
-    if (publicas.includes(nombre)) {
+    if (protegidasPorCron.includes(nombre)) {
+      assert.deepEqual(op.security, [{ cronSecreto: [] }], `${nombre}: debe pedir el secreto de Cron`);
+      assert.ok(op.responses[401], `${nombre}: falta documentar el 401`);
+    } else if (publicas.includes(nombre)) {
       assert.equal(op.security, undefined, `${nombre}: es pública, no debe pedir sesión`);
     } else {
       assert.deepEqual(op.security, [{ cookieSesion: [] }], `${nombre}: debe pedir sesión`);
