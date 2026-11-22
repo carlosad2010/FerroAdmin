@@ -13,6 +13,7 @@ import { openapi } from '../docs/openapi.js';
 import authRoutes from '../routes/auth.js';
 import categoriasRoutes from '../routes/categorias.js';
 import productosRoutes from '../routes/productos.js';
+import actividadRoutes from '../routes/actividad.js';
 
 after(() => pool.end());
 
@@ -21,6 +22,7 @@ const MONTAJE = {
   '/api/auth': authRoutes,
   '/api/categorias': categoriasRoutes,
   '/api/productos': productosRoutes,
+  '/api/actividad': actividadRoutes,
 };
 
 const METODOS = ['get', 'post', 'put', 'patch', 'delete'];

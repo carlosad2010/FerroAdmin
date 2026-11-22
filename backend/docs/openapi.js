@@ -142,6 +142,7 @@ export const openapi = {
   tags: [
     { name: 'Productos', description: 'CRUD del inventario (CONTRATO_API.md §5.5). Requieren sesión.' },
     { name: 'Categorías', description: 'Lista para el formulario y el filtro (§5.4). Requiere sesión.' },
+    { name: 'Actividad', description: 'Actividad reciente del Dashboard. Requiere sesión y `dashboard:ver`.' },
     { name: 'Autenticación', description: 'CAPTCHA, registro, inicio y cierre de sesión (§5.3).' },
     { name: 'Estado', description: 'Comprobación de que el servidor responde (§5.6).' },
   ],
@@ -410,6 +411,45 @@ export const openapi = {
       },
     },
 
+    // ----- Actividad -----
+    '/api/actividad': {
+      get: {
+        tags: ['Actividad'],
+        summary: 'Listar actividad reciente',
+        description: 'Requiere `dashboard:ver`. Ordena de la más reciente a la más antigua.',
+        security: conSesion,
+        parameters: [
+          {
+            name: 'limite',
+            in: 'query',
+            description: 'Cantidad máxima de actividades',
+            schema: { type: 'integer', minimum: 1, maximum: 50, default: 5 },
+          },
+        ],
+        responses: {
+          200: json('Actividad reciente', {
+            type: 'object',
+            properties: { data: { type: 'array', items: ref('Actividad') } },
+          }, {
+            data: [{
+              id: 120,
+              tipo: 'venta_registrada',
+              descripcion: 'Venta V-000031 por $80.352',
+              usuario: { id: 7, nombre: 'Ana Gómez' },
+              creadoEn: '2026-11-21T15:30:00.000Z',
+            }],
+          }),
+          400: error('El límite es inválido', {
+            'Límite fuera de rango': validacion([
+              { campo: 'limite', mensaje: 'Debe ser un número entero entre 1 y 50' },
+            ]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+        },
+      },
+    },
+
     // ----- Autenticación -----
     '/api/auth/captcha': {
       get: {
@@ -665,6 +705,44 @@ export const openapi = {
         properties: {
           id: { type: 'integer', example: 1 },
           nombre: { type: 'string', example: 'Herramientas manuales' },
+        },
+      },
+
+      Actividad: {
+        type: 'object',
+        required: ['id', 'tipo', 'descripcion', 'usuario', 'creadoEn'],
+        properties: {
+          id: { type: 'integer' },
+          tipo: {
+            type: 'string',
+            enum: [
+              'producto_creado',
+              'producto_editado',
+              'producto_inactivado',
+              'stock_ajustado',
+              'venta_registrada',
+              'venta_anulada',
+              'pedido_creado',
+              'pedido_enviado',
+              'pedido_cancelado',
+              'pedido_cerrado',
+              'ingreso_registrado',
+              'ingreso_anulado',
+              'usuario_rol_cambiado',
+              'usuario_estado_cambiado',
+              'solicitud_admin',
+            ],
+          },
+          descripcion: { type: 'string' },
+          usuario: {
+            type: 'object',
+            nullable: true,
+            properties: {
+              id: { type: 'integer' },
+              nombre: { type: 'string' },
+            },
+          },
+          creadoEn: { type: 'string', format: 'date-time' },
         },
       },
 

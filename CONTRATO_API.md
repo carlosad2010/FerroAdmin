@@ -1371,7 +1371,7 @@ El plan de trabajo v2 tiene **41 tareas, de la T27 a la T67**. El contrato defin
 | T37 | API de proveedores | Carlos | ⚪ Planeada |
 | T38 | API de clientes | Rafaela | ⚪ Planeada |
 | T39 | API de productos: IVA, proveedor habitual y edición de imagen | Andrés | ⚪ Planeada |
-| T40 | API de actividad reciente | Aaron | ⚪ Planeada |
+| T40 | API de actividad reciente | Aaron | ✅ Hecho |
 | T41 | API de descuentos parametrizables y tope | Andrés | ⚪ Planeada |
 | T42 | Pantalla de proveedores | Carlos | ⚪ Planeada |
 | T43 | Pantalla de clientes | Rafaela | ⚪ Planeada |
