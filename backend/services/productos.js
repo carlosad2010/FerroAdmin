@@ -158,7 +158,8 @@ export const crearProducto = async ({ nombre, categoriaId, precio, stock, imagen
 
 export const actualizarProducto = async (
   id,
-  { nombre, categoriaId, precio, stock }
+  { nombre, categoriaId, precio, stock },
+  { puedeCambiarPrecio = false } = {}
 ) => {
   let resultado;
   try {
@@ -170,19 +171,29 @@ export const actualizarProducto = async (
              precio = $3,
              stock = $4,
              actualizado_en = now()
-         WHERE id = $5
+         WHERE id = $5 AND ($6::boolean OR precio = $3)
          RETURNING *
        )
        SELECT ${COLUMNAS}
        FROM p
        ${JOIN_CATEGORIA}`,
-      [nombre, categoriaId, precio, stock, id]
+      [nombre, categoriaId, precio, stock, id, puedeCambiarPrecio]
     );
   } catch (error) {
     throw traducirErrorEscritura(error);
   }
 
-  if (resultado.rows.length === 0) throw noEncontrado();
+  if (resultado.rows.length === 0) {
+    const existente = await pool.query(
+      'SELECT precio FROM productos WHERE id = $1',
+      [id]
+    );
+    if (existente.rows.length === 0) throw noEncontrado();
+    if (!puedeCambiarPrecio && Number(existente.rows[0].precio) !== precio) {
+      throw new ErrorApi(403, 'SIN_PERMISO', 'No tienes permiso para cambiar el precio del producto');
+    }
+    throw new Error('No se pudo actualizar el producto');
+  }
   return aProducto(resultado.rows[0]);
 };
 

@@ -20,8 +20,8 @@ const verificarCron = (req, res, next) => {
 // GET /api/tareas/stock-bajo
 router.get('/stock-bajo', verificarCron, async (req, res) => {
   try {
-    const productos = await validarStockBajo();
-    res.status(200).json({ data: { stockBajo: productos.length } });
+    const resultado = await validarStockBajo();
+    res.status(200).json({ data: resultado });
   } catch (error) {
     console.error(`[Stock bajo] Falló la validación programada: ${error.message}`);
     res.status(500).json({

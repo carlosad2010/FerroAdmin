@@ -67,11 +67,28 @@ const usuario = {
   creadoEn: '2026-11-06T15:30:00.000Z',
 };
 
+const usuarioSesion = {
+  ...usuario,
+  rol: 'empleado',
+  permisos: ['dashboard:ver', 'ventas:crear', 'productos:ver'],
+  solicitudAdmin: null,
+  activo: true,
+};
+
 // ---------- Errores que se repiten ----------
 
 const noAutenticado = error('Sin sesión, o token inválido o vencido', {
   'Sin cookie': cuerpoError('NO_AUTENTICADO', 'No se encontró una sesión activa'),
   'Token inválido o vencido': cuerpoError('NO_AUTENTICADO', 'Token inválido o expirado'),
+  'Usuario eliminado': cuerpoError('NO_AUTENTICADO', 'No se encontró una sesión activa'),
+});
+
+const cuentaInactiva = error('La cuenta existe, pero fue inactivada', {
+  'Cuenta inactiva': cuerpoError('CUENTA_INACTIVA', 'La cuenta está inactiva'),
+});
+
+const sinPermiso = error('El rol no tiene permiso para esta acción', {
+  'Sin permiso': cuerpoError('SIN_PERMISO', 'No tienes permiso para realizar esta acción'),
 });
 
 const productoNoEncontrado = error('El producto no existe', {
@@ -98,6 +115,15 @@ const parametroId = {
   example: 1,
 };
 
+const parametroIdUsuario = {
+  name: 'id',
+  in: 'path',
+  required: true,
+  description: 'Id del usuario',
+  schema: { type: 'integer', minimum: 1, maximum: 2147483647 },
+  example: 7,
+};
+
 const conSesion = [{ cookieSesion: [] }];
 
 // ---------- Documento ----------
@@ -118,13 +144,16 @@ export const openapi = {
       '',
       'La cookie es `HttpOnly`, así que no se escribe en el botón **Authorize**: se obtiene iniciando sesión. Cada CAPTCHA sirve una sola vez y vence a los 5 minutos.',
       '',
-      'Todos los errores tienen la misma forma: `{ "error": { "codigo", "mensaje", "detalles" } }`. `detalles` solo viene en los errores de validación de productos.',
+      'Todos los errores tienen la misma forma: `{ "error": { "codigo", "mensaje", "detalles" } }`. `detalles` viene cuando la validación identifica campos específicos.',
     ].join('\n'),
   },
   servers: [{ url: '/', description: 'Este servidor' }],
   tags: [
     { name: 'Productos', description: 'CRUD del inventario (CONTRATO_API.md §5.5). Requieren sesión.' },
     { name: 'Categorías', description: 'Lista para el formulario y el filtro (§5.4). Requiere sesión.' },
+    { name: 'Actividad', description: 'Actividad reciente del Dashboard. Requiere sesión y `dashboard:ver`.' },
+    { name: 'Usuarios', description: 'Gestión de usuarios, roles y solicitudes. Requiere `usuarios:gestionar`.' },
+    { name: 'Tareas programadas', description: 'Tareas invocadas por Vercel Cron con secreto Bearer.' },
     { name: 'Autenticación', description: 'CAPTCHA, registro, inicio y cierre de sesión (§5.3).' },
     { name: 'Estado', description: 'Comprobación de que el servidor responde (§5.6).' },
   ],
@@ -136,7 +165,7 @@ export const openapi = {
         tags: ['Productos'],
         summary: 'Listar, buscar, filtrar, ordenar y paginar',
         description:
-          'Todos los parámetros son opcionales. Si no hay resultados responde 200 con `data: []` (no es un 404). `meta.total` cuenta todos los productos que cumplen los filtros, no solo los de la página.',
+          'Requiere `productos:ver`. Todos los parámetros son opcionales. Si no hay resultados responde 200 con `data: []` (no es un 404). `meta.total` cuenta todos los productos que cumplen los filtros, no solo los de la página.',
         security: conSesion,
         parameters: [
           {
@@ -189,6 +218,7 @@ export const openapi = {
             ]),
           }),
           401: noAutenticado,
+          403: sinPermiso,
         },
       },
       post: {
@@ -203,6 +233,8 @@ export const openapi = {
           '- **Como archivo**, en `multipart/form-data`: el campo `imagen` con un JPEG, PNG o WebP de máximo 4 MB. Los demás campos viajan como texto y el servidor los convierte a número. El archivo se guarda en Supabase Storage, así que necesita `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` en el `.env`.',
           '',
           'Sin imagen, el producto queda con `imagenUrl: null`.',
+          '',
+          'Requiere `productos:editar`.',
         ].join('\n'),
         security: conSesion,
         requestBody: {
@@ -243,6 +275,7 @@ export const openapi = {
             'JSON mal formado': cuerpoError('VALIDACION', 'El cuerpo de la petición no es un JSON válido'),
           }),
           401: noAutenticado,
+          403: sinPermiso,
           409: nombreRepetido,
           500: error('Solo al subir un archivo: el almacenamiento de imágenes no está configurado o no responde', {
             'Almacenamiento sin configurar': cuerpoError(
@@ -258,12 +291,14 @@ export const openapi = {
       get: {
         tags: ['Productos'],
         summary: 'Detalle de un producto',
+        description: 'Requiere `productos:ver`.',
         security: conSesion,
         parameters: [parametroId],
         responses: {
           200: json('El producto', ref('RespuestaProducto'), { data: martillo }),
           400: error('El id no es un entero positivo', { 'Id inválido': idInvalido }),
           401: noAutenticado,
+          403: sinPermiso,
           404: productoNoEncontrado,
         },
       },
@@ -271,7 +306,7 @@ export const openapi = {
         tags: ['Productos'],
         summary: 'Actualizar un producto (reemplazo completo)',
         description:
-          'Reemplaza los 4 campos: si falta alguno responde 400. `creadoEn` no cambia y `actualizadoEn` se renueva. Guardar un producto con su mismo nombre no es conflicto. No cambia la imagen: `imagenUrl` se ignora y el producto conserva la que tenía.',
+          'Requiere `productos:editar`. Reemplaza los 4 campos: si falta alguno responde 400. Un empleado puede editarlo sin cambiar el precio; cambiarlo requiere `productos:precio`. `creadoEn` no cambia y `actualizadoEn` se renueva. Guardar un producto con su mismo nombre no es conflicto. No cambia la imagen: `imagenUrl` se ignora y el producto conserva la que tenía.',
         security: conSesion,
         parameters: [parametroId],
         requestBody: {
@@ -302,6 +337,7 @@ export const openapi = {
             'Id inválido': idInvalido,
           }),
           401: noAutenticado,
+          403: sinPermiso,
           404: productoNoEncontrado,
           409: nombreRepetido,
         },
@@ -309,12 +345,14 @@ export const openapi = {
       delete: {
         tags: ['Productos'],
         summary: 'Eliminar un producto',
+        description: 'Requiere `productos:eliminar`.',
         security: conSesion,
         parameters: [parametroId],
         responses: {
           204: { description: 'Eliminado. La respuesta no lleva cuerpo.' },
           400: error('El id no es un entero positivo', { 'Id inválido': idInvalido }),
           401: noAutenticado,
+          403: sinPermiso,
           404: productoNoEncontrado,
         },
       },
@@ -325,7 +363,7 @@ export const openapi = {
         tags: ['Productos'],
         summary: 'Sumar o restar stock',
         description:
-          'Registra una entrada (cantidad positiva) o una salida (negativa) sin tocar el resto del producto. Se resuelve con un solo `UPDATE` atómico: si dos personas venden la última unidad a la vez, solo una pasa.',
+          'Requiere `stock:ajustar`. Registra una entrada (cantidad positiva) o una salida (negativa) sin tocar el resto del producto. Se resuelve con un solo `UPDATE` atómico: si dos personas venden la última unidad a la vez, solo una pasa.',
         security: conSesion,
         parameters: [parametroId],
         requestBody: {
@@ -345,6 +383,7 @@ export const openapi = {
             'Id inválido': idInvalido,
           }),
           401: noAutenticado,
+          403: sinPermiso,
           404: productoNoEncontrado,
           409: error('La salida dejaría el stock en negativo. El stock no cambia.', {
             'Stock insuficiente': cuerpoError(
@@ -361,7 +400,7 @@ export const openapi = {
       get: {
         tags: ['Categorías'],
         summary: 'Listar categorías',
-        description: 'Ordenadas por nombre y sin paginación. Se cargan con `sql/seed.sql`; no hay CRUD de categorías.',
+        description: 'Requiere `productos:ver`. Ordenadas por nombre y sin paginación. Se cargan con `sql/seed.sql`; no hay CRUD de categorías.',
         security: conSesion,
         responses: {
           200: json(
@@ -378,6 +417,250 @@ export const openapi = {
             }
           ),
           401: noAutenticado,
+          403: sinPermiso,
+        },
+      },
+    },
+
+    // ----- Actividad -----
+    '/api/actividad': {
+      get: {
+        tags: ['Actividad'],
+        summary: 'Listar actividad reciente',
+        description: 'Requiere `dashboard:ver`. Ordena de la más reciente a la más antigua.',
+        security: conSesion,
+        parameters: [
+          {
+            name: 'limite',
+            in: 'query',
+            description: 'Cantidad máxima de actividades',
+            schema: { type: 'integer', minimum: 1, maximum: 50, default: 5 },
+          },
+        ],
+        responses: {
+          200: json('Actividad reciente', {
+            type: 'object',
+            properties: { data: { type: 'array', items: ref('Actividad') } },
+          }, {
+            data: [{
+              id: 120,
+              tipo: 'venta_registrada',
+              descripcion: 'Venta V-000031 por $80.352',
+              usuario: { id: 7, nombre: 'Ana Gómez' },
+              creadoEn: '2026-11-21T15:30:00.000Z',
+            }],
+          }),
+          400: error('El límite es inválido', {
+            'Límite fuera de rango': validacion([
+              { campo: 'limite', mensaje: 'Debe ser un número entero entre 1 y 50' },
+            ]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+        },
+      },
+    },
+
+    // ----- Usuarios -----
+    '/api/usuarios': {
+      get: {
+        tags: ['Usuarios'],
+        summary: 'Listar y filtrar usuarios',
+        description: 'Requiere `usuarios:gestionar`. La respuesta nunca incluye contraseñas, hashes ni permisos.',
+        security: conSesion,
+        parameters: [
+          {
+            name: 'buscar',
+            in: 'query',
+            description: 'Coincidencia parcial en el nombre o correo',
+            schema: { type: 'string', maxLength: 150 },
+          },
+          {
+            name: 'rol',
+            in: 'query',
+            schema: { type: 'string', enum: ['administrador', 'empleado'] },
+          },
+          {
+            name: 'activo',
+            in: 'query',
+            schema: { type: 'boolean' },
+          },
+          {
+            name: 'solicitud',
+            in: 'query',
+            description: 'Filtra las solicitudes de administrador pendientes',
+            schema: { type: 'string', enum: ['pendiente'] },
+          },
+          {
+            name: 'pagina',
+            in: 'query',
+            schema: { type: 'integer', minimum: 1, default: 1 },
+          },
+          {
+            name: 'limite',
+            in: 'query',
+            schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+          },
+        ],
+        responses: {
+          200: json('Usuarios que cumplen los filtros', ref('ListaUsuarios'), {
+            data: [{
+              id: 7,
+              nombre: 'Ana Gómez',
+              email: 'ana@ejemplo.com',
+              rol: 'administrador',
+              solicitudAdmin: null,
+              activo: true,
+              creadoEn: '2026-11-06T15:30:00.000Z',
+            }],
+            meta: { total: 1, pagina: 1, limite: 20, totalPaginas: 1 },
+          }),
+          400: error('Algún filtro es inválido', {
+            'Rol inválido': validacion([
+              { campo: 'rol', mensaje: 'Debe ser uno de: administrador, empleado' },
+            ]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+        },
+      },
+    },
+    '/api/usuarios/{id}/rol': {
+      patch: {
+        tags: ['Usuarios'],
+        summary: 'Cambiar el rol de un usuario',
+        description: 'Requiere `usuarios:gestionar`. El cambio surte efecto en las peticiones siguientes.',
+        security: conSesion,
+        parameters: [parametroIdUsuario],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: ref('CambiarRolUsuario'),
+              example: { rol: 'administrador' },
+            },
+          },
+        },
+        responses: {
+          200: json('Rol actualizado', { type: 'object', properties: { data: ref('UsuarioGestion') } }, {
+            data: {
+              id: 8,
+              nombre: 'Luis Pérez',
+              email: 'luis@ejemplo.com',
+              rol: 'administrador',
+              solicitudAdmin: null,
+              activo: true,
+              creadoEn: '2026-11-06T15:30:00.000Z',
+            },
+          }),
+          400: error('El id o el rol es inválido', {
+            'Rol inválido': validacion([
+              { campo: 'rol', mensaje: 'Debe ser uno de: administrador, empleado' },
+            ]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: error('El usuario no existe', {
+            'No existe': cuerpoError('NO_ENCONTRADO', 'El usuario no existe'),
+          }),
+          409: error('La operación dejaría el sistema sin un administrador activo o el administrador intenta cambiarse a sí mismo', {
+            'Último administrador activo': cuerpoError('CONFLICTO', 'Debe quedar al menos un administrador activo'),
+            'Cambio propio': cuerpoError('CONFLICTO', 'No puedes quitarte el rol de administrador'),
+          }),
+        },
+      },
+    },
+    '/api/usuarios/{id}/estado': {
+      patch: {
+        tags: ['Usuarios'],
+        summary: 'Activar o inactivar una cuenta',
+        description: 'Requiere `usuarios:gestionar`. Un usuario inactivo no puede iniciar sesión ni usar la API.',
+        security: conSesion,
+        parameters: [parametroIdUsuario],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: ref('CambiarEstadoUsuario'),
+              example: { activo: false },
+            },
+          },
+        },
+        responses: {
+          200: json('Estado actualizado', { type: 'object', properties: { data: ref('UsuarioGestion') } }, {
+            data: {
+              id: 8,
+              nombre: 'Luis Pérez',
+              email: 'luis@ejemplo.com',
+              rol: 'empleado',
+              solicitudAdmin: null,
+              activo: false,
+              creadoEn: '2026-11-06T15:30:00.000Z',
+            },
+          }),
+          400: error('El id o el estado es inválido', {
+            'Estado inválido': validacion([
+              { campo: 'activo', mensaje: 'Debe ser true o false' },
+            ]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: error('El usuario no existe', {
+            'No existe': cuerpoError('NO_ENCONTRADO', 'El usuario no existe'),
+          }),
+          409: error('La operación no está permitida', {
+            'Inactivar la propia cuenta': cuerpoError('CONFLICTO', 'No puedes inactivar tu propia cuenta'),
+            'Último administrador activo': cuerpoError('CONFLICTO', 'Debe quedar al menos un administrador activo'),
+          }),
+        },
+      },
+    },
+    '/api/usuarios/{id}/solicitud': {
+      patch: {
+        tags: ['Usuarios'],
+        summary: 'Aprobar o rechazar una solicitud de administrador',
+        description: 'Requiere `usuarios:gestionar`. Solo se puede resolver una solicitud pendiente.',
+        security: conSesion,
+        parameters: [parametroIdUsuario],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: ref('ResolverSolicitudAdmin'),
+              example: { accion: 'aprobar' },
+            },
+          },
+        },
+        responses: {
+          200: json('Solicitud resuelta', { type: 'object', properties: { data: ref('UsuarioGestion') } }, {
+            data: {
+              id: 8,
+              nombre: 'Luis Pérez',
+              email: 'luis@ejemplo.com',
+              rol: 'administrador',
+              solicitudAdmin: 'aprobada',
+              activo: true,
+              creadoEn: '2026-11-06T15:30:00.000Z',
+            },
+          }),
+          400: error('El id o la acción es inválida', {
+            'Acción inválida': validacion([
+              { campo: 'accion', mensaje: 'Debe ser una de: aprobar, rechazar' },
+            ]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: error('El usuario no existe', {
+            'No existe': cuerpoError('NO_ENCONTRADO', 'El usuario no existe'),
+          }),
+          409: error('La solicitud ya fue resuelta o la operación no está permitida', {
+            'Solicitud no pendiente': cuerpoError(
+              'TRANSICION_INVALIDA',
+              'La solicitud de administrador ya no está pendiente'
+            ),
+            'Último administrador activo': cuerpoError('CONFLICTO', 'Debe quedar al menos un administrador activo'),
+            'Cambio propio': cuerpoError('CONFLICTO', 'No puedes quitarte el rol de administrador'),
+          }),
         },
       },
     },
@@ -439,7 +722,7 @@ export const openapi = {
         tags: ['Autenticación'],
         summary: 'Iniciar sesión',
         description:
-          'Si las credenciales son correctas, la respuesta trae la cabecera `Set-Cookie` con `ferro_token` (`HttpOnly`, `SameSite=Strict`, 8 horas). El token nunca viene en el cuerpo. Se verifica primero el CAPTCHA y después las credenciales.',
+          'Se verifica primero el CAPTCHA, luego las credenciales y después el estado activo de la cuenta. Si son correctas, la respuesta trae `Set-Cookie` con `ferro_token` (`HttpOnly`, `SameSite=Strict`, 8 horas) y devuelve el rol y permisos actuales. El token nunca viene en el cuerpo.',
         requestBody: {
           required: true,
           content: {
@@ -466,7 +749,7 @@ export const openapi = {
             content: {
               'application/json': {
                 schema: { type: 'object', properties: { data: ref('UsuarioSesion') } },
-                example: { data: { id: 7, nombre: 'Ana Gómez', email: 'ana@ejemplo.com' } },
+                example: { data: usuarioSesion },
               },
             },
           },
@@ -477,6 +760,7 @@ export const openapi = {
           401: error('El correo no existe o la clave no coincide (mismo mensaje en ambos casos)', {
             'Credenciales inválidas': cuerpoError('CREDENCIALES_INVALIDAS', 'Correo o clave incorrectos'),
           }),
+          403: cuentaInactiva,
         },
       },
     },
@@ -557,11 +841,13 @@ export const openapi = {
       get: {
         tags: ['Autenticación'],
         summary: 'Usuario de la sesión actual',
-        description: 'El frontend la usa para saber si hay sesión, porque JavaScript no puede leer la cookie.',
+        description:
+          'El frontend la usa para saber si hay sesión, porque JavaScript no puede leer la cookie. Devuelve rol y permisos actuales; una cuenta inactiva responde 403.',
         security: conSesion,
         responses: {
-          200: json('Usuario con sesión', { type: 'object', properties: { data: ref('Usuario') } }, { data: usuario }),
+          200: json('Usuario con sesión y permisos', { type: 'object', properties: { data: ref('UsuarioSesion') } }, { data: usuarioSesion }),
           401: noAutenticado,
+          403: cuentaInactiva,
         },
       },
     },
@@ -601,6 +887,44 @@ export const openapi = {
       },
     },
 
+    '/api/tareas/stock-bajo': {
+      get: {
+        tags: ['Tareas programadas'],
+        summary: 'Revisar el stock y enviar la alerta diaria',
+        description:
+          'Vercel Cron la ejecuta una vez al día. Revisa stock bajo y agotados; solo envía correo cuando ENVIAR_ALERTAS_STOCK=true y hay faltantes, a los administradores activos actuales.',
+        security: [{ cronSecreto: [] }],
+        responses: {
+          200: json(
+            'Revisión completada',
+            {
+              type: 'object',
+              properties: {
+                data: {
+                  type: 'object',
+                  properties: {
+                    stockBajo: { type: 'integer', minimum: 0 },
+                    agotados: { type: 'integer', minimum: 0 },
+                    correoEnviado: { type: 'boolean' },
+                  },
+                },
+              },
+            },
+            { data: { stockBajo: 3, agotados: 1, correoEnviado: true } }
+          ),
+          401: error('Falta el secreto de Vercel Cron o no coincide', {
+            'Cron no autorizado': cuerpoError(
+              'NO_AUTENTICADO',
+              'Esta ruta solo la puede llamar la tarea programada'
+            ),
+          }),
+          500: error('Falló la consulta o el envío del correo', {
+            'Error interno': cuerpoError('ERROR_INTERNO', 'No se pudo revisar el stock bajo'),
+          }),
+        },
+      },
+    },
+
     // ----- Estado -----
     '/api/health': {
       get: {
@@ -626,6 +950,11 @@ export const openapi = {
         name: 'ferro_token',
         description: 'JWT en una cookie HttpOnly. Se obtiene con POST /api/auth/login; el navegador la envía sola.',
       },
+      cronSecreto: {
+        type: 'http',
+        scheme: 'bearer',
+        description: 'Valor de CRON_SECRET enviado por Vercel Cron.',
+      },
     },
 
     schemas: {
@@ -634,6 +963,98 @@ export const openapi = {
         properties: {
           id: { type: 'integer', example: 1 },
           nombre: { type: 'string', example: 'Herramientas manuales' },
+        },
+      },
+
+      Actividad: {
+        type: 'object',
+        required: ['id', 'tipo', 'descripcion', 'usuario', 'creadoEn'],
+        properties: {
+          id: { type: 'integer' },
+          tipo: {
+            type: 'string',
+            enum: [
+              'producto_creado',
+              'producto_editado',
+              'producto_inactivado',
+              'stock_ajustado',
+              'venta_registrada',
+              'venta_anulada',
+              'pedido_creado',
+              'pedido_enviado',
+              'pedido_cancelado',
+              'pedido_cerrado',
+              'ingreso_registrado',
+              'ingreso_anulado',
+              'usuario_rol_cambiado',
+              'usuario_estado_cambiado',
+              'solicitud_admin',
+            ],
+          },
+          descripcion: { type: 'string' },
+          usuario: {
+            type: 'object',
+            nullable: true,
+            properties: {
+              id: { type: 'integer' },
+              nombre: { type: 'string' },
+            },
+          },
+          creadoEn: { type: 'string', format: 'date-time' },
+        },
+      },
+
+      UsuarioGestion: {
+        type: 'object',
+        description: 'Usuario para la pantalla de Gestión. Nunca incluye contraseña, hash ni permisos.',
+        properties: {
+          id: { type: 'integer' },
+          nombre: { type: 'string' },
+          email: { type: 'string', format: 'email' },
+          rol: { type: 'string', enum: ['administrador', 'empleado'] },
+          solicitudAdmin: { type: 'string', enum: ['pendiente', 'aprobada', 'rechazada'], nullable: true },
+          activo: { type: 'boolean' },
+          creadoEn: { type: 'string', format: 'date-time' },
+        },
+      },
+
+      ListaUsuarios: {
+        type: 'object',
+        properties: {
+          data: { type: 'array', items: ref('UsuarioGestion') },
+          meta: {
+            type: 'object',
+            properties: {
+              total: { type: 'integer' },
+              pagina: { type: 'integer' },
+              limite: { type: 'integer' },
+              totalPaginas: { type: 'integer' },
+            },
+          },
+        },
+      },
+
+      CambiarRolUsuario: {
+        type: 'object',
+        required: ['rol'],
+        properties: {
+          rol: { type: 'string', enum: ['administrador', 'empleado'] },
+        },
+      },
+
+      CambiarEstadoUsuario: {
+        type: 'object',
+        required: ['activo'],
+        properties: {
+          activo: { type: 'boolean' },
+        },
+      },
+
+      ResolverSolicitudAdmin: {
+        type: 'object',
+        required: ['accion'],
+        properties: {
+          accion: { type: 'string', enum: ['aprobar', 'rechazar'] },
         },
       },
 
@@ -809,11 +1230,16 @@ export const openapi = {
 
       UsuarioSesion: {
         type: 'object',
-        description: 'Lo que devuelve el login: el usuario sin creadoEn',
+        description: 'Lo que devuelven el login y GET /api/auth/me. Nunca incluye la contraseña ni su hash.',
         properties: {
           id: { type: 'integer' },
           nombre: { type: 'string' },
           email: { type: 'string', format: 'email' },
+          rol: { type: 'string', enum: ['administrador', 'empleado'] },
+          permisos: { type: 'array', items: { type: 'string' } },
+          solicitudAdmin: { type: 'string', enum: ['pendiente', 'aprobada', 'rechazada'], nullable: true },
+          activo: { type: 'boolean' },
+          creadoEn: { type: 'string', format: 'date-time' },
         },
       },
 
@@ -832,17 +1258,20 @@ export const openapi = {
                   'CAPTCHA_INVALIDO',
                   'TOKEN_INVALIDO',
                   'NO_AUTENTICADO',
+                  'CUENTA_INACTIVA',
+                  'SIN_PERMISO',
                   'CREDENCIALES_INVALIDAS',
                   'NO_ENCONTRADO',
                   'CONFLICTO',
                   'STOCK_INSUFICIENTE',
+                  'TRANSICION_INVALIDA',
                   'ERROR_INTERNO',
                 ],
               },
               mensaje: { type: 'string', description: 'Texto en español que se puede mostrar al usuario' },
               detalles: {
                 type: 'array',
-                description: 'Solo en errores de validación de productos: una entrada por campo',
+                description: 'Una entrada por campo cuando la validación identifica errores específicos',
                 items: {
                   type: 'object',
                   properties: { campo: { type: 'string' }, mensaje: { type: 'string' } },

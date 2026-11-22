@@ -350,7 +350,7 @@ Notas sobre la matriz:
 
 **Reglas de Gestión:**
 
-- No se puede quitar el rol al último administrador.
+- Siempre debe quedar al menos un Administrador activo: no se le puede quitar el rol ni inactivar su cuenta si eso dejara cero administradores activos.
 - Un administrador no puede quitarse el rol ni inactivarse a sí mismo.
 - Aprobar una solicitud convierte al usuario en Administrador; rechazarla lo deja como Empleado.
 
@@ -982,25 +982,25 @@ Todos exigen `usuarios:gestionar` (solo administradores). Las reglas de Gestión
 
 #### `GET /api/usuarios`
 
-Parámetros: `buscar` (nombre o correo), `rol`, `activo` (`true` o `false`), `solicitud=pendiente` (solo los que pidieron ser administradores), `pagina` y `limite`. `200 OK` con `{ "data": [<Usuario>], "meta": {...} }` (sin `permisos`).
+Parámetros: `buscar` (nombre o correo, máximo 150 caracteres), `rol`, `activo` (`true` o `false`), `solicitud=pendiente` (solo los que pidieron ser administradores), `pagina` y `limite`. `200 OK` con `{ "data": [<Usuario>], "meta": {...} }` (sin `permisos`).
 
 #### `PATCH /api/usuarios/:id/rol`
 
 Entrada: `{ "rol": "administrador" }`. `200 OK`: `{ "data": <Usuario> }`. El cambio aplica de inmediato, sin que el usuario cierre sesión.
 
-Errores: `400 VALIDACION`, `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 CONFLICTO` (quitar el rol al último administrador, o a uno mismo).
+Errores: `400 VALIDACION`, `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 CONFLICTO` (quitar el rol al último administrador activo, o a uno mismo).
 
 #### `PATCH /api/usuarios/:id/estado`
 
 Entrada: `{ "activo": false }`. Inactiva o reactiva la cuenta; un usuario inactivo no puede iniciar sesión y sus peticiones responden `403 CUENTA_INACTIVA`. `200 OK`: `{ "data": <Usuario> }`.
 
-Errores: `400 VALIDACION`, `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 CONFLICTO` (un administrador no puede inactivarse a sí mismo, ni se puede inactivar al último administrador).
+Errores: `400 VALIDACION`, `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 CONFLICTO` (un administrador no puede inactivarse a sí mismo ni se puede inactivar al último administrador activo).
 
 #### `PATCH /api/usuarios/:id/solicitud`
 
 Entrada: `{ "accion": "aprobar" }` o `{ "accion": "rechazar" }`. Aprobar convierte al usuario en Administrador (`solicitudAdmin: "aprobada"`); rechazar lo deja como Empleado (`"rechazada"`). `200 OK`: `{ "data": <Usuario> }`.
 
-Errores: `400 VALIDACION`, `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 TRANSICION_INVALIDA` (la solicitud no está pendiente).
+Errores: `400 VALIDACION`, `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 TRANSICION_INVALIDA` (la solicitud no está pendiente) o `409 CONFLICTO` (rechazarla dejaría el sistema sin un administrador activo, o quitaría el rol de administrador al actor).
 
 Cada cambio queda en la actividad (§5.14).
 
@@ -1347,20 +1347,20 @@ Qué del contrato ya está en el código y qué falta. Se actualiza cuando cambi
 | 13 | README con instalación y demostración (T20) | ✅ Hecho | `README.md` en la raíz |
 | 14 | Validación de los datos del registro en el servidor (§5.2) | ❌ Pendiente → **T30** | Hoy el servidor solo comprueba que los campos vengan; solo el navegador valida |
 | 15 | Límite de intentos de login (`429 DEMASIADOS_INTENTOS`, §5.3) | ❌ Pendiente → **T64** (opcional) | `express-rate-limit` no está instalado. En Vercel el contador debe guardarse en la base (§11.1) |
-| 16 | Correo de stock bajo (T24, §11.3) | 🟡 En progreso → se completa en **T52** | La tarea programada existe pero solo escribe en los logs |
+| 16 | Correo de stock bajo (T24, §11.3) | ✅ Hecho (T52) | Aviso diario opcional a los administradores activos |
 | 17 | Quitar la dependencia `cors`, que no se usa | ⚪ Menor | `backend/package.json` |
-| 18 | Unificar `sql/migraciones/` y `sql/migrations/` | ⚪ Menor → **T28** | Dejar una sola carpeta |
+| 18 | Unificar `sql/migraciones/` y `sql/migrations/` | ✅ Hecho (T28) | Migraciones numeradas en una sola carpeta |
 | 19 | Registrar movimientos de inventario | ⚪ Menor → **T39** y **T48** | La tabla existe, pero el ajuste de stock no escribe en ella todavía |
 
 ### 7.2 Plan v2: tareas T27 a T67
 
-El plan de trabajo v2 tiene **41 tareas, de la T27 a la T67**. Todas están **planeadas**: el contrato las define, pero todavía no hay código. Se actualiza esta tabla cuando una tarea cambie de estado.
+El plan de trabajo v2 tiene **41 tareas, de la T27 a la T67**. El contrato define su alcance y esta tabla refleja el estado de implementación.
 
 | Tarea | Qué se construye | Responsable | Estado |
 | --- | --- | --- | --- |
 | T27 | Contrato v2.0: matriz de accesos, modelo de datos, API, reglas de venta, descuentos y pedidos, navegación móvil | Carlos | ⚪ Planeada |
-| T28 | Modelo de datos y migraciones v2 (local y Supabase) | Aaron | ⚪ Planeada |
-| T29 | Roles y permisos en el backend | Aaron | ⚪ Planeada |
+| T28 | Modelo de datos y migraciones v2 (local y Supabase) | Aaron | ✅ Hecho |
+| T29 | Roles y permisos en el backend | Aaron | ✅ Hecho |
 | T30 | Registro con "¿Eres empleado?" y validación en el servidor | Rafaela | ⚪ Planeada |
 | T31 | API de resumen del Dashboard | Carlos | ⚪ Planeada |
 | T32 | Filtro por estado en productos | Andrés | ⚪ Planeada |
@@ -1371,7 +1371,7 @@ El plan de trabajo v2 tiene **41 tareas, de la T27 a la T67**. Todas están **pl
 | T37 | API de proveedores | Carlos | ⚪ Planeada |
 | T38 | API de clientes | Rafaela | ⚪ Planeada |
 | T39 | API de productos: IVA, proveedor habitual y edición de imagen | Andrés | ⚪ Planeada |
-| T40 | API de actividad reciente | Aaron | ⚪ Planeada |
+| T40 | API de actividad reciente | Aaron | ✅ Hecho |
 | T41 | API de descuentos parametrizables y tope | Andrés | ⚪ Planeada |
 | T42 | Pantalla de proveedores | Carlos | ⚪ Planeada |
 | T43 | Pantalla de clientes | Rafaela | ⚪ Planeada |
@@ -1382,8 +1382,8 @@ El plan de trabajo v2 tiene **41 tareas, de la T27 a la T67**. Todas están **pl
 | T48 | API de ventas | Andrés | ⚪ Planeada |
 | T49 | API de anulación de ventas | Carlos | ⚪ Planeada |
 | T50 | API de pedidos (correo al proveedor, estados y cierre) | Carlos | ⚪ Planeada |
-| T51 | API de gestión de usuarios | Aaron | ⚪ Planeada |
-| T52 | Correo diario de stock faltante (completa T24) | Aaron | ⚪ Planeada |
+| T51 | API de gestión de usuarios | Aaron | ✅ Hecho |
+| T52 | Correo diario de stock faltante (completa T24) | Aaron | ✅ Hecho |
 | T53 | Pantalla POS | Rafaela | ⚪ Planeada |
 | T54 | Tirilla de 80 mm e historial de ventas | Rafaela | ⚪ Planeada |
 | T55 | Pantalla de pedidos | Aaron | ⚪ Planeada |
@@ -1504,7 +1504,7 @@ Al aprobar, marcar la casilla y, cuando estén las cuatro, cambiar el estado del
 | T21 Mejorar login | Rafaela | Recuperar clave por correo y correo de bienvenida | Hecho | §11.6 |
 | T22 Componente nuevo Productos | Aaron | Ver productos con su imagen; la imagen se carga por URL o desde el computador | Hecho | §11.2 |
 | T23 Deployar | Carlos y Andrés | Publicar el proyecto en Vercel | Hecho | §11.1 |
-| T24 Envío de correo con stock bajo | Aaron | Tarea programada que revisa el stock bajo y envía un correo (la v2.0 la deja en un solo aviso diario, T52) | **En progreso** (falta el correo) | §11.3 |
+| T24 Envío de correo con stock bajo | Aaron | Tarea programada que revisa el stock bajo y envía un correo (la v2.0 la deja en un solo aviso diario, T52) | Hecho (T52) | §11.3 |
 | T25 Cambiar contraseña desde el panel principal | Carlos | El usuario con sesión cambia su contraseña | Hecho | §11.5 |
 | T26 BD externa | Carlos | Usar una base de datos en la nube (Supabase) en lugar de la local | Hecho | §11.4 |
 
@@ -1557,23 +1557,24 @@ Variables de entorno (se configuran en Vercel y en `backend/.env`, nunca en el r
 - Errores de la imagen (en `POST` y `PUT`): `400 VALIDACION` (URL inválida, archivo que no es una imagen permitida, más de 4 MB, o URL y archivo juntos) y `500 ERROR_INTERNO` si Supabase Storage rechaza la subida.
 - Frontend: `#/productos` es el catálogo visual con las imágenes; `#/inventario` es la tabla. Las dos comparten la misma vista (`inventario.js`).
 
-### 11.3 Correo de stock bajo (T24 y T52) · en progreso
+### 11.3 Correo de stock bajo (T24 y T52) · hecho
 
 **Regla oficial de stock bajo:** un producto tiene stock bajo cuando tiene **entre 1 y 5 unidades**. Con 0 unidades está **agotado**; con 6 o más está **disponible**. Es la misma regla que usa la tabla del inventario (`STOCK_BAJO = 5` en `frontend/src/js/inventario.js`), el filtro `estado` de `GET /api/productos` y el Dashboard; si cambia, se cambia aquí y en el código a la vez.
 
 #### `GET /api/tareas/stock-bajo`
 
-Lo llama Vercel Cron **una sola vez al día, a las 7:00 a. m. hora de Colombia** (`0 12 * * *` en UTC, porque Vercel usa UTC; ver `vercel.json`). Hoy `vercel.json` todavía declara dos crons; la tarea **T52** deja uno solo. En el plan gratuito de Vercel cada cron puede ejecutarse como máximo una vez al día, con margen de hasta una hora. No se llama desde el frontend. En local, `server.js` programa la misma revisión con `node-cron`, también a las 7:00 a. m. hora de Colombia.
+Lo llama Vercel Cron **una sola vez al día, a las 7:00 a. m. hora de Colombia** (`0 12 * * *` en UTC, porque Vercel usa UTC; ver `vercel.json`). En el plan gratuito de Vercel cada cron puede ejecutarse como máximo una vez al día, con margen de hasta una hora. No se llama desde el frontend. En local, `server.js` programa la misma revisión con `node-cron`, también a las 7:00 a. m. hora de Colombia.
 
 - Acceso: cabecera `Authorization: Bearer <CRON_SECRET>`. Sin ella, o sin `CRON_SECRET` configurado, responde `401 NO_AUTENTICADO`.
-- **Hoy** revisa los productos con `stock BETWEEN 1 AND 5` y los **registra en los logs**. Responde `200 { "data": { "stockBajo": <cantidad> } }`.
-- **Falta (T52):** enviar un correo con dos listas, stock bajo y agotados (nombre y unidades), a **todos los administradores activos** (reemplaza a la variable propuesta `ALERTA_STOCK_PARA`), y no enviarlo si no hay productos con faltantes. Solo se envía si `ENVIAR_ALERTAS_STOCK=true` (§11.1). Cuando exista, la respuesta incluirá `agotados` y `correoEnviado`:
+- Revisa los productos con `stock BETWEEN 1 AND 5` y los agotados (`stock = 0`), y registra el resultado en los logs.
+- Si existen faltantes y `ENVIAR_ALERTAS_STOCK=true` (§11.1), envía **un solo correo** con listas separadas de productos con stock bajo y agotados (nombre y unidades) a todos los usuarios que actualmente tienen `rol = 'administrador'` y `activo = true`. Los destinatarios se consultan en la base de datos en cada ejecución; no se configura una lista manual. Si el indicador está desactivado o no hay productos faltantes, no envía correo.
+- La respuesta es `200` e incluye las cantidades y si se envió el correo:
 
 ```json
 { "data": { "stockBajo": 3, "agotados": 1, "correoEnviado": true } }
 ```
 
-Errores: `401 NO_AUTENTICADO`, `500 ERROR_INTERNO`.
+Errores: `401 NO_AUTENTICADO`; `500 ERROR_INTERNO` si falla la consulta, no hay administradores activos para notificar o el correo no se entrega a todos los destinatarios.
 
 ### 11.4 Base de datos externa (T26) · hecho
 
@@ -1581,7 +1582,7 @@ Errores: `401 NO_AUTENTICADO`, `500 ERROR_INTERNO`.
 - `config/db.js` activa SSL cuando `DATABASE_SSL=true` (Supabase lo exige) y usa un pool de 3 conexiones.
 - **Conexión desde Vercel:** se usa el *Transaction pooler* de Supabase (puerto 6543), con el usuario `postgres.<código del proyecto>`. La conexión directa (`db.<proyecto>.supabase.co`) no funciona desde Vercel porque requiere IPv6.
 - Las tablas se crean ejecutando `sql/setup.sql` y después `sql/seed.sql`. `setup.sql` **borra y recrea** todas las tablas. Las extensiones `uuid-ossp` y `pg_trgm` están disponibles en Supabase.
-- Para agregar tablas o columnas sin borrar datos, los cambios van como archivos en `sql/migraciones/`. (Hoy también existe `sql/migrations/`; la T28 las unifica y aplica las migraciones de la v2.0 también en Supabase.)
+- Para agregar tablas o columnas sin borrar datos, aplica en orden los archivos numerados de `sql/migraciones/`. La T28 unificó allí las migraciones anteriores y agregó el esquema v2; los mismos archivos se aplican en local y Supabase. Son reejecutables y no sustituyen `setup.sql`, que borra las tablas.
 - La base local se sigue usando para desarrollar. Cada integrante decide con su `.env` a cuál se conecta.
 - Al cargar los `.sql` desde PowerShell hay que fijar la codificación antes, o las tildes se guardan mal: `$env:PGCLIENTENCODING="UTF8"`.
 

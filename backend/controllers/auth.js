@@ -3,8 +3,7 @@ import { verificarCaptcha } from '../services/captcha.js';
 import { enviarCorreoBienvenida } from '../services/correo.js'; // LINEA NUEVA
 import {
   registrarUsuario as registrarUsuarioService,
-  loginUsuario as loginUsuarioService,
-  obtenerUsuario as obtenerUsuarioService
+  loginUsuario as loginUsuarioService
 } from '../services/auth.js';
 
 export const registrarUsuario = async (req, res) => {
@@ -129,6 +128,15 @@ export const loginUsuario = async (req, res) => {
       });
     }
 
+    if (error.codigo === 'CUENTA_INACTIVA') {
+      return res.status(403).json({
+        error: {
+          codigo: 'CUENTA_INACTIVA',
+          mensaje: 'La cuenta está inactiva',
+        },
+      });
+    }
+
     console.error('Error en login:', error);
     return res.status(500).json({
       error: {
@@ -149,25 +157,5 @@ export const logoutUsuario = (req, res) => {
   return res.sendStatus(204);
 };
 
-export const obtenerMe = async (req, res, next) => {
-  // Se usa junto con el middleware verificarToken, que deja req.usuario = { id }
-  try {
-    const usuario = await obtenerUsuarioService(req.usuario.id);
-
-    // §5.3: también es 401 si el usuario del token ya no existe
-    if (!usuario) {
-      return res.status(401).json({
-        error: {
-          codigo: 'NO_AUTENTICADO',
-          mensaje: 'No se encontró una sesión activa'
-        }
-      });
-    }
-
-    return res.status(200).json({
-      data: usuario
-    });
-  } catch (error) {
-    return next(error);
-  }
-};
+export const obtenerMe = (req, res) =>
+  res.status(200).json({ data: req.usuario });

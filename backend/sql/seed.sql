@@ -1,6 +1,6 @@
 
-INSERT INTO usuarios (nombre, email, password_hash, rol) 
-VALUES ('Carlos Zapata', 'carlos.zapata@ferroadmin.com', '$2b$10$EjemploHashPasswordBcryptMock', 'Administrador');
+INSERT INTO usuarios (nombre, email, password_hash, rol, es_empleado)
+VALUES ('Carlos Zapata', 'carlos.zapata@ferroadmin.com', '$2b$10$EjemploHashPasswordBcryptMock', 'administrador', false);
 
 
 INSERT INTO categorias (nombre) VALUES

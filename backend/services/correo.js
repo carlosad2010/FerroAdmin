@@ -26,6 +26,49 @@ export async function enviarCorreo({ para, asunto, texto, html }) {
 const escaparHtml = (texto) =>
   String(texto).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+export async function enviarAlertaStock({ para, stockBajo, agotados }, enviar = enviarCorreo) {
+  const fecha = new Intl.DateTimeFormat('es-CO', {
+    dateStyle: 'short',
+    timeZone: 'America/Bogota',
+  }).format(new Date());
+  const listaTexto = (productos) =>
+    productos.length
+      ? productos.map((producto) => `- ${producto.nombre}: ${producto.stock} unidad(es)`).join('\n')
+      : '- Ninguno';
+  const listaHtml = (productos) =>
+    productos.length
+      ? `<ul>${productos.map((producto) => `<li>${escaparHtml(producto.nombre)}: ${producto.stock} unidad(es)</li>`).join('')}</ul>`
+      : '<p>Ninguno</p>';
+
+  const resultado = await enviar({
+    para,
+    asunto: 'Alerta diaria de stock - FerroAdmin',
+    texto: [
+      `Alerta diaria de inventario (${fecha})`,
+      '',
+      'Productos con stock bajo (1 a 5 unidades):',
+      listaTexto(stockBajo),
+      '',
+      'Productos agotados (0 unidades):',
+      listaTexto(agotados),
+    ].join('\n'),
+    html: `<h1>Alerta diaria de inventario (${fecha})</h1>
+      <h2>Productos con stock bajo (1 a 5 unidades)</h2>${listaHtml(stockBajo)}
+      <h2>Productos agotados (0 unidades)</h2>${listaHtml(agotados)}`,
+  });
+
+  if (
+    !Array.isArray(resultado.accepted) ||
+    !Array.isArray(resultado.rejected) ||
+    resultado.rejected.length > 0 ||
+    resultado.accepted.length !== para.length
+  ) {
+    throw new Error('No se pudo entregar la alerta a todos los administradores activos.');
+  }
+
+  return resultado;
+}
+
 // Correo de confirmación que se envía al crear una cuenta (T21).
 export async function enviarCorreoBienvenida({ nombre, email }) {
   return enviarCorreo({
