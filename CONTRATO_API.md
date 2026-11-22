@@ -485,7 +485,7 @@ La columna **Acceso** es `Pública`, `Sesión` (cualquier usuario con sesión) o
   "tipoPersona": "empresa",
   "tipoDocumento": "NIT",
   "numeroDocumento": "900123456",
-  "digitoVerificacion": "7",
+  "digitoVerificacion": "8",
   "nombre": "Distribuidora Andina S.A.S.",
   "nombres": null,
   "apellidos": null,
