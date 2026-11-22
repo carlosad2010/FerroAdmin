@@ -33,8 +33,10 @@
           <p class="auth-texto">Controla existencias, detecta el stock bajo a tiempo y mantén tu ferretería siempre surtida.</p>
         </div>
 
-        <div class="auth-escena" aria-hidden="true">
-          <svg class="auth-torre" viewBox="0 0 400 340" focusable="false">
+        <!-- Ilustración única: torre de cubos y fichas en un solo SVG con viewBox fijo.
+             Se escala como una sola pieza, así que nada se descuadra en ningún tamaño de pantalla. -->
+        <svg class="auth-escena" viewBox="0 0 520 340" role="presentation" aria-hidden="true" focusable="false">
+          <g class="auth-torre" transform="translate(60 0)">
             <polygon class="cubo-izq" points="161.9,148.0 200.0,170.0 200.0,214.0 161.9,192.0"/>
             <polygon class="cubo-der" points="238.1,148.0 238.1,192.0 200.0,214.0 200.0,170.0"/>
             <polygon class="cubo-sup" points="200.0,126.0 238.1,148.0 200.0,170.0 161.9,148.0"/>
@@ -77,21 +79,34 @@
             <polygon class="cubo-acento-izq" points="161.9,60.0 200.0,82.0 200.0,126.0 161.9,104.0"/>
             <polygon class="cubo-acento-der" points="238.1,60.0 238.1,104.0 200.0,126.0 200.0,82.0"/>
             <polygon class="cubo-acento-sup" points="200.0,38.0 238.1,60.0 200.0,82.0 161.9,60.0"/>
-          </svg>
-
-          <div class="auth-ficha auth-ficha-1">
-            <span class="auth-ficha-icono"><svg class="icono" aria-hidden="true" focusable="false"><use href="/iconos.svg#i-alerta" /></svg></span>
-            <span><strong>Stock bajo</strong><small>Taladro eléctrico · 5 uds</small></span>
-          </div>
-          <div class="auth-ficha auth-ficha-2">
-            <span class="auth-ficha-icono auth-ficha-icono-ok"><svg class="icono" aria-hidden="true" focusable="false"><use href="/iconos.svg#i-ok" /></svg></span>
-            <span><strong>Disponible</strong><small>120 productos en stock</small></span>
-          </div>
-          <div class="auth-ficha auth-ficha-3">
-            <span class="auth-ficha-icono auth-ficha-icono-info"><svg class="icono" aria-hidden="true" focusable="false"><use href="/iconos.svg#i-pulso" /></svg></span>
-            <span><strong>Entrada registrada</strong><small>Tornillos 3/4&quot; · +50</small></span>
-          </div>
-        </div>
+          </g>
+          <g class="auth-fichas">
+            <g transform="translate(0 14)"><g class="auth-ficha auth-ficha-1">
+              <rect class="auth-ficha-fondo" width="190" height="52" rx="12"/>
+              <rect class="auth-ficha-icono " x="8" y="8" width="36" height="36" rx="9"/>
+              <use class="auth-ficha-simbolo" href="/iconos.svg#i-alerta" x="16" y="16" width="20" height="20"/>
+              <text class="auth-ficha-titulo" x="54" y="23">Stock bajo</text>
+              <text class="auth-ficha-detalle" x="54" y="38">Taladro eléctrico · 5 uds</text>
+              </g>
+            </g>
+            <g transform="translate(345 128)"><g class="auth-ficha auth-ficha-2">
+              <rect class="auth-ficha-fondo" width="175" height="52" rx="12"/>
+              <rect class="auth-ficha-icono auth-ficha-icono-ok" x="8" y="8" width="36" height="36" rx="9"/>
+              <use class="auth-ficha-simbolo" href="/iconos.svg#i-ok" x="16" y="16" width="20" height="20"/>
+              <text class="auth-ficha-titulo" x="54" y="23">Disponible</text>
+              <text class="auth-ficha-detalle" x="54" y="38">120 productos en stock</text>
+              </g>
+            </g>
+            <g transform="translate(14 272)"><g class="auth-ficha auth-ficha-3">
+              <rect class="auth-ficha-fondo" width="190" height="52" rx="12"/>
+              <rect class="auth-ficha-icono auth-ficha-icono-info" x="8" y="8" width="36" height="36" rx="9"/>
+              <use class="auth-ficha-simbolo" href="/iconos.svg#i-pulso" x="16" y="16" width="20" height="20"/>
+              <text class="auth-ficha-titulo" x="54" y="23">Entrada registrada</text>
+              <text class="auth-ficha-detalle" x="54" y="38">Tornillos 3/4&quot; · +50</text>
+              </g>
+            </g>
+          </g>
+        </svg>
       </section>
 
       <main class="auth-panel">

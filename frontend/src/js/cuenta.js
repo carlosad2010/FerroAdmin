@@ -1,12 +1,14 @@
-import { api, ErrorApi } from './api.js';
+import { api } from './api.js';
 import { validarClave, validarConfirmacion, marcarCampo } from './validaciones.js';
+import { icono } from './componentes/formato.js';
+import { abrirModal } from './componentes/modal.js';
+
 
 // Menú de la cuenta y cambio de contraseña (T25, CONTRATO_API.md §11.5).
 // No modifica inventario.js: trabaja sobre el encabezado que esa vista ya dibujó
 // (.app-usuario) y reutiliza las clases del modal de GUIA_VISUAL.md.
 
-const icono = (nombre) =>
-  `<svg class="icono" aria-hidden="true" focusable="false"><use href="/iconos.svg#${nombre}" /></svg>`;
+
 
 // Campo de clave con candado y ojito, igual que en el login.
 const campoClave = (id, etiqueta, autocompletar) => `
@@ -68,8 +70,8 @@ export function activarMenuCuenta(contenedor) {
   boton.addEventListener('click', () => (abierto() ? cerrar() : abrir()));
 
   opcionClave.addEventListener('click', () => {
-    cerrar();
-    abrirCambioClave(contenedor, boton);
+    cerrar(true); // el foco vuelve al botón del nombre; el modal lo recordará al cerrarse
+    abrirCambioClave(contenedor);
   });
 
   bloque.addEventListener('keydown', (evento) => {
@@ -88,40 +90,11 @@ export function activarMenuCuenta(contenedor) {
   document.addEventListener('click', fuera);
   document.addEventListener('focusin', fuera);
 }
-
 // ---------- Modal de cambio de contraseña ----------
 
-function abrirCambioClave(contenedor, origen) {
-  const fondo = document.createElement('div');
-  fondo.className = 'modal-fondo';
-  fondo.innerHTML = `
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-cambio-clave">
-      <h2 id="titulo-cambio-clave">Cambiar contraseña</h2>
-      <form novalidate>
-        ${campoClave('claveActual', 'Contraseña actual', 'current-password')}
-        ${campoClave('claveNueva', 'Contraseña nueva', 'new-password')}
-        ${campoClave('claveRepetida', 'Repetir contraseña nueva', 'new-password')}
-        <p class="error" id="error-cambio-clave" aria-live="polite"></p>
-        <div class="modal-acciones">
-          <button class="btn btn-secundario" type="button" data-cerrar>Cancelar</button>
-          <button class="btn btn-primario" type="submit">Guardar contraseña</button>
-        </div>
-      </form>
-    </div>
-  `;
-  contenedor.append(fondo);
-
-  const form = fondo.querySelector('form');
-  const enviar = form.querySelector('button[type="submit"]');
-  const errorGeneral = form.querySelector('#error-cambio-clave');
-
-  const cerrar = () => {
-    fondo.remove();
-    if (origen.isConnected) origen.focus();
-  };
-
-  // Ojitos: mostrar u ocultar cada clave.
-  fondo.querySelectorAll('.ver-clave').forEach((ojo) => {
+// Ojitos: mostrar u ocultar cada clave. El modal llama a esta función al abrirse (alAbrir).
+function activarOjitos(form) {
+  form.querySelectorAll('.ver-clave').forEach((ojo) => {
     ojo.addEventListener('click', () => {
       const input = form.querySelector(`#${ojo.dataset.objetivo}`);
       const mostrando = input.type === 'text';
@@ -130,79 +103,40 @@ function abrirCambioClave(contenedor, origen) {
       ojo.setAttribute('aria-label', mostrando ? 'Mostrar clave' : 'Ocultar clave');
     });
   });
+}
 
-  // Cerrar con Cancelar, con clic en el fondo o con Esc. El foco no sale del modal.
-  fondo.querySelector('[data-cerrar]').addEventListener('click', cerrar);
-  fondo.addEventListener('mousedown', (evento) => {
-    if (evento.target === fondo) cerrar();
-  });
-  fondo.addEventListener('keydown', (evento) => {
-    if (evento.key === 'Escape') {
-      cerrar();
-      return;
-    }
-    if (evento.key !== 'Tab') return;
+function abrirCambioClave(contenedor) {
+  abrirModal({
+    titulo: 'Cambiar contraseña',
+    textoAccion: 'Guardar contraseña',
+    contenedor,
+    cuerpo:
+      campoClave('claveActual', 'Contraseña actual', 'current-password') +
+      campoClave('claveNueva', 'Contraseña nueva', 'new-password') +
+      campoClave('claveRepetida', 'Repetir contraseña nueva', 'new-password'),
+    alAbrir: activarOjitos,
+    alConfirmar: async (form) => {
+      // Mismas reglas que el registro (validaciones.js) y además: la nueva distinta de la actual.
+      const reglas = {
+        claveActual: (valor) => (valor === '' ? 'Escribe tu contraseña actual.' : ''),
+        claveNueva: (valor) =>
+          validarClave(valor) ||
+          (valor === form.claveActual.value ? 'La contraseña nueva debe ser distinta de la actual.' : ''),
+        claveRepetida: (valor) => validarConfirmacion(form.claveNueva.value, valor),
+      };
+      const validos = Object.entries(reglas).map(([id, regla]) => marcarCampo(id, regla(form[id].value)));
+      if (validos.includes(false)) return ''; // el modal sigue abierto
 
-    const enfocables = [...fondo.querySelectorAll('input, button')].filter((el) => !el.disabled);
-    const primero = enfocables[0];
-    const ultimo = enfocables[enfocables.length - 1];
-    if (evento.shiftKey && document.activeElement === primero) {
-      evento.preventDefault();
-      ultimo.focus();
-    } else if (!evento.shiftKey && document.activeElement === ultimo) {
-      evento.preventDefault();
-      primero.focus();
-    }
-  });
-
-  // Mismas reglas que el registro (validaciones.js) y además: la nueva distinta de la actual.
-  const reglas = {
-    claveActual: (valor) => (valor === '' ? 'Escribe tu contraseña actual.' : ''),
-    claveNueva: (valor) =>
-      validarClave(valor) ||
-      (valor === form.claveActual.value ? 'La contraseña nueva debe ser distinta de la actual.' : ''),
-    claveRepetida: (valor) => validarConfirmacion(form.claveNueva.value, valor),
-  };
-
-  form.addEventListener('submit', async (evento) => {
-    evento.preventDefault();
-    errorGeneral.textContent = '';
-
-    const validos = Object.entries(reglas).map(([id, regla]) => marcarCampo(id, regla(form[id].value)));
-    if (validos.includes(false)) {
-      form.querySelector('[aria-invalid="true"]')?.focus();
-      return;
-    }
-
-    enviar.disabled = true;
-    try {
       // La repetición no se envía: ya se comprobó aquí (§11.5).
       await api('/auth/password', {
         metodo: 'PATCH',
         cuerpo: { claveActual: form.claveActual.value, claveNueva: form.claveNueva.value },
       });
-      cerrar();
-      avisar(contenedor, 'Contraseña actualizada correctamente.');
-    } catch (error) {
-      enviar.disabled = false;
-      if (error.codigo === 'NO_AUTENTICADO') return; // api.js ya lleva al login
-
-      // Los errores de la API van bajo su campo; si no tienen campo, abajo del formulario.
-      let sinCampo = error.detalles?.length
-        ? ''
-        : error instanceof ErrorApi ? error.message : 'No se pudo cambiar la contraseña.';
-      for (const detalle of error.detalles ?? []) {
-        if (form.querySelector(`#error-${detalle.campo}`)) marcarCampo(detalle.campo, detalle.mensaje);
-        else sinCampo = detalle.mensaje;
-      }
-      errorGeneral.textContent = sinCampo;
-      form.querySelector('[aria-invalid="true"]')?.focus();
-    }
+      return 'Contraseña actualizada correctamente.';
+    },
+    alExito: (texto) => avisar(contenedor, texto),
   });
-
-  form.claveActual.focus();
 }
-
 // Mensaje de éxito en el espacio de avisos de la vista (#aviso).
 function avisar(contenedor, texto) {
   const aviso = contenedor.querySelector('#aviso');
