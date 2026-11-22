@@ -222,6 +222,8 @@
 }
 .paginacion p { margin: 0; }
 .paginacion-botones { display: flex; gap: var(--espacio-2); }
+.paginacion-botones { flex-wrap: wrap; align-items: center; }
+.paginacion-puntos { padding: 0 var(--espacio-1); color: var(--color-texto-suave); }
 
 .lista-alertas { margin: 0; padding: 0; list-style: none; }
 

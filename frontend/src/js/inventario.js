@@ -2,6 +2,8 @@ import { api, ErrorApi } from './api.js';
 import { cerrarSesion } from './auth.js';
 import { esc, icono, precio as precioCOP } from './componentes/formato.js';
 import { abrirModal, campo, marcar } from './componentes/modal.js';
+import { tablaHtml, paginacionHtml, activarPaginacion } from './componentes/tabla.js';
+
 
 
 // Vista de inventario (T04): tabla, búsqueda en tiempo real, filtro por categoría,
@@ -84,13 +86,7 @@ const plantilla = (usuario, verProductos) => `
           <div id="aviso" aria-live="polite"></div>
           <div id="listado"></div>
 
-          <div class="paginacion">
-            <p class="texto-suave" id="resumen" role="status"></p>
-            <div class="paginacion-botones">
-              <button class="btn btn-secundario btn-pequeno" type="button" id="btn-anterior">Anterior</button>
-              <button class="btn btn-secundario btn-pequeno" type="button" id="btn-siguiente">Siguiente</button>
-            </div>
-          </div>
+          <div id="paginacion"></div>
         </section>
       </main>
     </div>
@@ -105,21 +101,23 @@ function insignia(stock) {
   return '<span class="insignia insignia-ok">Disponible</span>';
 }
 
-const fila = (p) => `
-  <tr>
-    <td data-label="Producto">${esc(p.nombre)}</td>
-    <td data-label="Categoría">${p.categoria ? esc(p.categoria.nombre) : 'Sin categoría'}</td>
-    <td data-label="Precio" class="numero">${esc(precioCOP(p.precio))}</td>
-    <td data-label="Stock" class="numero">${p.stock}</td>
-    <td data-label="Estado">${insignia(p.stock)}</td>
-    <td class="acciones">
+// Las columnas de la tabla. Cada una dice cómo pintar su celda (ver componentes/tabla.js).
+const COLUMNAS = [
+  { titulo: 'Producto', celda: (p) => esc(p.nombre) },
+  { titulo: 'Categoría', celda: (p) => (p.categoria ? esc(p.categoria.nombre) : 'Sin categoría') },
+  { titulo: 'Precio', clase: 'numero', celda: (p) => esc(precioCOP(p.precio)) },
+  { titulo: 'Stock', clase: 'numero', celda: (p) => p.stock },
+  { titulo: 'Estado', celda: (p) => insignia(p.stock) },
+  {
+    titulo: 'Acciones',
+    sinTitulo: true,
+    clase: 'acciones',
+    celda: (p) => `
       <button class="btn-icono" type="button" data-accion="stock" data-id="${p.id}" aria-label="Ajustar stock de ${esc(p.nombre)}">${icono('i-intercambio')}</button>
       <button class="btn-icono" type="button" data-accion="editar" data-id="${p.id}" aria-label="Editar ${esc(p.nombre)}">${icono('i-editar')}</button>
-      <button class="btn-icono" type="button" data-accion="eliminar" data-id="${p.id}" aria-label="Eliminar ${esc(p.nombre)}">${icono('i-eliminar')}</button>
-    </td>
-  </tr>
-`;
-
+      <button class="btn-icono" type="button" data-accion="eliminar" data-id="${p.id}" aria-label="Eliminar ${esc(p.nombre)}">${icono('i-eliminar')}</button>`,
+  },
+];
 const urlDeImagen = (valor) => {
   if (typeof valor !== 'string' || valor.length > 2048) return '';
   if (/^\/productos\/[a-zA-Z0-9 ._-]+\.(png|webp)$/i.test(valor)) return valor;
@@ -157,43 +155,21 @@ function pintarListado() {
   const { productos, meta, buscar, categoriaId } = estado;
   const listado = $('#listado');
 
-  if (productos.length === 0) {
-    const hayFiltros = buscar !== '' || categoriaId !== '';
-    listado.innerHTML = `<p class="mensaje">${
-      hayFiltros
-        ? 'Ningún producto coincide con la búsqueda.'
-        : 'Todavía no hay productos. Crea el primero con «Nuevo producto».'
-    }</p>`;
+  const vacio =
+    buscar !== '' || categoriaId !== ''
+      ? 'Ningún producto coincide con la búsqueda.'
+      : 'Todavía no hay productos. Crea el primero con «Nuevo producto».';
+
+  if (estado.verProductos) {
+    // El catálogo visual (tarjetas con imagen) no es una tabla: sigue como estaba.
+    listado.innerHTML = productos.length === 0
+      ? `<p class="mensaje">${vacio}</p>`
+      : `<div class="productos-cuadricula">${productos.map(tarjetaProducto).join('')}</div>`;
   } else {
-    listado.innerHTML = estado.verProductos
-      ? `<div class="productos-cuadricula">${productos.map(tarjetaProducto).join('')}</div>`
-      : `
-        <div class="tabla-contenedor">
-          <table class="tabla">
-            <caption class="sr-only">Productos del inventario</caption>
-            <thead>
-              <tr>
-                <th scope="col">Producto</th>
-                <th scope="col">Categoría</th>
-                <th scope="col" class="numero">Precio</th>
-                <th scope="col" class="numero">Stock</th>
-                <th scope="col">Estado</th>
-                <th scope="col"><span class="sr-only">Acciones</span></th>
-              </tr>
-            </thead>
-            <tbody>${productos.map(fila).join('')}</tbody>
-          </table>
-        </div>
-      `;
+    listado.innerHTML = tablaHtml({ titulo: 'Productos del inventario', columnas: COLUMNAS, filas: productos, vacio });
   }
 
-  const paginas = Math.max(meta.totalPaginas, 1);
-  $('#resumen').textContent =
-    meta.total === 0
-      ? '0 productos'
-      : `${meta.total} ${meta.total === 1 ? 'producto' : 'productos'} · Página ${meta.pagina} de ${paginas}`;
-  $('#btn-anterior').disabled = meta.pagina <= 1;
-  $('#btn-siguiente').disabled = meta.pagina >= paginas;
+  $('#paginacion').innerHTML = paginacionHtml(meta, 'productos');
 }
 
 function avisar(texto, tipo = 'exito') {
@@ -486,12 +462,9 @@ export function mostrarInventario(contenedor, usuario, verProductos = false) {
     cargarProductos();
   });
 
-  $('#btn-anterior').addEventListener('click', () => {
-    estado.pagina -= 1;
-    cargarProductos();
-  });
-  $('#btn-siguiente').addEventListener('click', () => {
-    estado.pagina += 1;
+  // El contenedor #paginacion no se repinta (solo su contenido), así que se escucha una vez.
+  activarPaginacion($('#paginacion'), (numero) => {
+    estado.pagina = numero;
     cargarProductos();
   });
 
