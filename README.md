@@ -92,6 +92,27 @@ psql -U postgres -d ferroadmin -f sql/seed.sql
 
 > `setup.sql` **borra y vuelve a crear todas las tablas**. Úsalo solo para empezar de cero. Si ya tienes datos y solo falta una tabla nueva, ejecuta el archivo correspondiente de `sql/migraciones/`.
 
+**Actualizar una base existente (local o Supabase).** No ejecutes `setup.sql` si quieres conservar los datos. Aplica los archivos numerados de `sql/migraciones/` en orden; son reejecutables y también sirven para Supabase.
+
+En PowerShell, desde `backend/`:
+
+```powershell
+Get-ChildItem sql/migraciones/*.sql | Sort-Object Name | ForEach-Object {
+    psql -v ON_ERROR_STOP=1 -U postgres -d ferroadmin -f $_.FullName
+    if ($LASTEXITCODE -ne 0) { throw "Falló la migración $($_.Name)" }
+}
+```
+
+En Git Bash, desde `backend/`:
+
+```bash
+for migracion in sql/migraciones/*.sql; do
+  psql -v ON_ERROR_STOP=1 -U postgres -d ferroadmin -f "$migracion" || exit $?
+done
+```
+
+Para Supabase, usa la misma secuencia y sustituye los parámetros `-U`/`-d` por la cadena de conexión de la base destino. Revisa cada resultado antes de continuar.
+
 El usuario de ejemplo del `seed.sql` tiene una clave de adorno y **no sirve para entrar**. Crea tu propia cuenta desde la pantalla de registro.
 
 ### 3. Configurar las variables de entorno

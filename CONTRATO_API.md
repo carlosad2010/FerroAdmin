@@ -1349,17 +1349,17 @@ Qué del contrato ya está en el código y qué falta. Se actualiza cuando cambi
 | 15 | Límite de intentos de login (`429 DEMASIADOS_INTENTOS`, §5.3) | ❌ Pendiente → **T64** (opcional) | `express-rate-limit` no está instalado. En Vercel el contador debe guardarse en la base (§11.1) |
 | 16 | Correo de stock bajo (T24, §11.3) | 🟡 En progreso → se completa en **T52** | La tarea programada existe pero solo escribe en los logs |
 | 17 | Quitar la dependencia `cors`, que no se usa | ⚪ Menor | `backend/package.json` |
-| 18 | Unificar `sql/migraciones/` y `sql/migrations/` | ⚪ Menor → **T28** | Dejar una sola carpeta |
+| 18 | Unificar `sql/migraciones/` y `sql/migrations/` | ✅ Hecho (T28) | Migraciones numeradas en una sola carpeta |
 | 19 | Registrar movimientos de inventario | ⚪ Menor → **T39** y **T48** | La tabla existe, pero el ajuste de stock no escribe en ella todavía |
 
 ### 7.2 Plan v2: tareas T27 a T67
 
-El plan de trabajo v2 tiene **41 tareas, de la T27 a la T67**. Todas están **planeadas**: el contrato las define, pero todavía no hay código. Se actualiza esta tabla cuando una tarea cambie de estado.
+El plan de trabajo v2 tiene **41 tareas, de la T27 a la T67**. El contrato define su alcance y esta tabla refleja el estado de implementación.
 
 | Tarea | Qué se construye | Responsable | Estado |
 | --- | --- | --- | --- |
 | T27 | Contrato v2.0: matriz de accesos, modelo de datos, API, reglas de venta, descuentos y pedidos, navegación móvil | Carlos | ⚪ Planeada |
-| T28 | Modelo de datos y migraciones v2 (local y Supabase) | Aaron | ⚪ Planeada |
+| T28 | Modelo de datos y migraciones v2 (local y Supabase) | Aaron | ✅ Hecho |
 | T29 | Roles y permisos en el backend | Aaron | ⚪ Planeada |
 | T30 | Registro con "¿Eres empleado?" y validación en el servidor | Rafaela | ⚪ Planeada |
 | T31 | API de resumen del Dashboard | Carlos | ⚪ Planeada |
@@ -1581,7 +1581,7 @@ Errores: `401 NO_AUTENTICADO`, `500 ERROR_INTERNO`.
 - `config/db.js` activa SSL cuando `DATABASE_SSL=true` (Supabase lo exige) y usa un pool de 3 conexiones.
 - **Conexión desde Vercel:** se usa el *Transaction pooler* de Supabase (puerto 6543), con el usuario `postgres.<código del proyecto>`. La conexión directa (`db.<proyecto>.supabase.co`) no funciona desde Vercel porque requiere IPv6.
 - Las tablas se crean ejecutando `sql/setup.sql` y después `sql/seed.sql`. `setup.sql` **borra y recrea** todas las tablas. Las extensiones `uuid-ossp` y `pg_trgm` están disponibles en Supabase.
-- Para agregar tablas o columnas sin borrar datos, los cambios van como archivos en `sql/migraciones/`. (Hoy también existe `sql/migrations/`; la T28 las unifica y aplica las migraciones de la v2.0 también en Supabase.)
+- Para agregar tablas o columnas sin borrar datos, aplica en orden los archivos numerados de `sql/migraciones/`. La T28 unificó allí las migraciones anteriores y agregó el esquema v2; los mismos archivos se aplican en local y Supabase. Son reejecutables y no sustituyen `setup.sql`, que borra las tablas.
 - La base local se sigue usando para desarrollar. Cada integrante decide con su `.env` a cuál se conecta.
 - Al cargar los `.sql` desde PowerShell hay que fijar la codificación antes, o las tildes se guardan mal: `$env:PGCLIENTENCODING="UTF8"`.
 

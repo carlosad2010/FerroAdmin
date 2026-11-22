@@ -1,3 +1,4 @@
+-- T28: unifica las migraciones en backend/sql/migraciones/.
 UPDATE productos
 SET imagen_url = CASE nombre
   WHEN 'Martillo de uña 16 oz' THEN '/productos/Martillo.png'
