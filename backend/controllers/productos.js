@@ -250,7 +250,8 @@ export const actualizarProducto = async (req, res, next) => {
   try {
     const id = leerId(req);
     const datos = leerProducto(req);
-    const producto = await productosService.actualizarProducto(id, datos);
+    const puedeCambiarPrecio = req.usuario.permisos.includes('productos:precio');
+    const producto = await productosService.actualizarProducto(id, datos, { puedeCambiarPrecio });
     return res.status(200).json({ data: producto });
   } catch (error) {
     return responderError(error, res, next);

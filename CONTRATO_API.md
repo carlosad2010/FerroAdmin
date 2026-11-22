@@ -1360,7 +1360,7 @@ El plan de trabajo v2 tiene **41 tareas, de la T27 a la T67**. El contrato defin
 | --- | --- | --- | --- |
 | T27 | Contrato v2.0: matriz de accesos, modelo de datos, API, reglas de venta, descuentos y pedidos, navegación móvil | Carlos | ⚪ Planeada |
 | T28 | Modelo de datos y migraciones v2 (local y Supabase) | Aaron | ✅ Hecho |
-| T29 | Roles y permisos en el backend | Aaron | ⚪ Planeada |
+| T29 | Roles y permisos en el backend | Aaron | ✅ Hecho |
 | T30 | Registro con "¿Eres empleado?" y validación en el servidor | Rafaela | ⚪ Planeada |
 | T31 | API de resumen del Dashboard | Carlos | ⚪ Planeada |
 | T32 | Filtro por estado en productos | Andrés | ⚪ Planeada |

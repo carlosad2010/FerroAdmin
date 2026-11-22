@@ -67,11 +67,28 @@ const usuario = {
   creadoEn: '2026-11-06T15:30:00.000Z',
 };
 
+const usuarioSesion = {
+  ...usuario,
+  rol: 'empleado',
+  permisos: ['dashboard:ver', 'ventas:crear', 'productos:ver'],
+  solicitudAdmin: null,
+  activo: true,
+};
+
 // ---------- Errores que se repiten ----------
 
 const noAutenticado = error('Sin sesión, o token inválido o vencido', {
   'Sin cookie': cuerpoError('NO_AUTENTICADO', 'No se encontró una sesión activa'),
   'Token inválido o vencido': cuerpoError('NO_AUTENTICADO', 'Token inválido o expirado'),
+  'Usuario eliminado': cuerpoError('NO_AUTENTICADO', 'No se encontró una sesión activa'),
+});
+
+const cuentaInactiva = error('La cuenta existe, pero fue inactivada', {
+  'Cuenta inactiva': cuerpoError('CUENTA_INACTIVA', 'La cuenta está inactiva'),
+});
+
+const sinPermiso = error('El rol no tiene permiso para esta acción', {
+  'Sin permiso': cuerpoError('SIN_PERMISO', 'No tienes permiso para realizar esta acción'),
 });
 
 const productoNoEncontrado = error('El producto no existe', {
@@ -136,7 +153,7 @@ export const openapi = {
         tags: ['Productos'],
         summary: 'Listar, buscar, filtrar, ordenar y paginar',
         description:
-          'Todos los parámetros son opcionales. Si no hay resultados responde 200 con `data: []` (no es un 404). `meta.total` cuenta todos los productos que cumplen los filtros, no solo los de la página.',
+          'Requiere `productos:ver`. Todos los parámetros son opcionales. Si no hay resultados responde 200 con `data: []` (no es un 404). `meta.total` cuenta todos los productos que cumplen los filtros, no solo los de la página.',
         security: conSesion,
         parameters: [
           {
@@ -189,6 +206,7 @@ export const openapi = {
             ]),
           }),
           401: noAutenticado,
+          403: sinPermiso,
         },
       },
       post: {
@@ -203,6 +221,8 @@ export const openapi = {
           '- **Como archivo**, en `multipart/form-data`: el campo `imagen` con un JPEG, PNG o WebP de máximo 4 MB. Los demás campos viajan como texto y el servidor los convierte a número. El archivo se guarda en Supabase Storage, así que necesita `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` en el `.env`.',
           '',
           'Sin imagen, el producto queda con `imagenUrl: null`.',
+          '',
+          'Requiere `productos:editar`.',
         ].join('\n'),
         security: conSesion,
         requestBody: {
@@ -243,6 +263,7 @@ export const openapi = {
             'JSON mal formado': cuerpoError('VALIDACION', 'El cuerpo de la petición no es un JSON válido'),
           }),
           401: noAutenticado,
+          403: sinPermiso,
           409: nombreRepetido,
           500: error('Solo al subir un archivo: el almacenamiento de imágenes no está configurado o no responde', {
             'Almacenamiento sin configurar': cuerpoError(
@@ -258,12 +279,14 @@ export const openapi = {
       get: {
         tags: ['Productos'],
         summary: 'Detalle de un producto',
+        description: 'Requiere `productos:ver`.',
         security: conSesion,
         parameters: [parametroId],
         responses: {
           200: json('El producto', ref('RespuestaProducto'), { data: martillo }),
           400: error('El id no es un entero positivo', { 'Id inválido': idInvalido }),
           401: noAutenticado,
+          403: sinPermiso,
           404: productoNoEncontrado,
         },
       },
@@ -271,7 +294,7 @@ export const openapi = {
         tags: ['Productos'],
         summary: 'Actualizar un producto (reemplazo completo)',
         description:
-          'Reemplaza los 4 campos: si falta alguno responde 400. `creadoEn` no cambia y `actualizadoEn` se renueva. Guardar un producto con su mismo nombre no es conflicto. No cambia la imagen: `imagenUrl` se ignora y el producto conserva la que tenía.',
+          'Requiere `productos:editar`. Reemplaza los 4 campos: si falta alguno responde 400. Un empleado puede editarlo sin cambiar el precio; cambiarlo requiere `productos:precio`. `creadoEn` no cambia y `actualizadoEn` se renueva. Guardar un producto con su mismo nombre no es conflicto. No cambia la imagen: `imagenUrl` se ignora y el producto conserva la que tenía.',
         security: conSesion,
         parameters: [parametroId],
         requestBody: {
@@ -302,6 +325,7 @@ export const openapi = {
             'Id inválido': idInvalido,
           }),
           401: noAutenticado,
+          403: sinPermiso,
           404: productoNoEncontrado,
           409: nombreRepetido,
         },
@@ -309,12 +333,14 @@ export const openapi = {
       delete: {
         tags: ['Productos'],
         summary: 'Eliminar un producto',
+        description: 'Requiere `productos:eliminar`.',
         security: conSesion,
         parameters: [parametroId],
         responses: {
           204: { description: 'Eliminado. La respuesta no lleva cuerpo.' },
           400: error('El id no es un entero positivo', { 'Id inválido': idInvalido }),
           401: noAutenticado,
+          403: sinPermiso,
           404: productoNoEncontrado,
         },
       },
@@ -325,7 +351,7 @@ export const openapi = {
         tags: ['Productos'],
         summary: 'Sumar o restar stock',
         description:
-          'Registra una entrada (cantidad positiva) o una salida (negativa) sin tocar el resto del producto. Se resuelve con un solo `UPDATE` atómico: si dos personas venden la última unidad a la vez, solo una pasa.',
+          'Requiere `stock:ajustar`. Registra una entrada (cantidad positiva) o una salida (negativa) sin tocar el resto del producto. Se resuelve con un solo `UPDATE` atómico: si dos personas venden la última unidad a la vez, solo una pasa.',
         security: conSesion,
         parameters: [parametroId],
         requestBody: {
@@ -345,6 +371,7 @@ export const openapi = {
             'Id inválido': idInvalido,
           }),
           401: noAutenticado,
+          403: sinPermiso,
           404: productoNoEncontrado,
           409: error('La salida dejaría el stock en negativo. El stock no cambia.', {
             'Stock insuficiente': cuerpoError(
@@ -361,7 +388,7 @@ export const openapi = {
       get: {
         tags: ['Categorías'],
         summary: 'Listar categorías',
-        description: 'Ordenadas por nombre y sin paginación. Se cargan con `sql/seed.sql`; no hay CRUD de categorías.',
+        description: 'Requiere `productos:ver`. Ordenadas por nombre y sin paginación. Se cargan con `sql/seed.sql`; no hay CRUD de categorías.',
         security: conSesion,
         responses: {
           200: json(
@@ -378,6 +405,7 @@ export const openapi = {
             }
           ),
           401: noAutenticado,
+          403: sinPermiso,
         },
       },
     },
@@ -439,7 +467,7 @@ export const openapi = {
         tags: ['Autenticación'],
         summary: 'Iniciar sesión',
         description:
-          'Si las credenciales son correctas, la respuesta trae la cabecera `Set-Cookie` con `ferro_token` (`HttpOnly`, `SameSite=Strict`, 8 horas). El token nunca viene en el cuerpo. Se verifica primero el CAPTCHA y después las credenciales.',
+          'Se verifica primero el CAPTCHA, luego las credenciales y después el estado activo de la cuenta. Si son correctas, la respuesta trae `Set-Cookie` con `ferro_token` (`HttpOnly`, `SameSite=Strict`, 8 horas) y devuelve el rol y permisos actuales. El token nunca viene en el cuerpo.',
         requestBody: {
           required: true,
           content: {
@@ -466,7 +494,7 @@ export const openapi = {
             content: {
               'application/json': {
                 schema: { type: 'object', properties: { data: ref('UsuarioSesion') } },
-                example: { data: { id: 7, nombre: 'Ana Gómez', email: 'ana@ejemplo.com' } },
+                example: { data: usuarioSesion },
               },
             },
           },
@@ -477,6 +505,7 @@ export const openapi = {
           401: error('El correo no existe o la clave no coincide (mismo mensaje en ambos casos)', {
             'Credenciales inválidas': cuerpoError('CREDENCIALES_INVALIDAS', 'Correo o clave incorrectos'),
           }),
+          403: cuentaInactiva,
         },
       },
     },
@@ -557,11 +586,13 @@ export const openapi = {
       get: {
         tags: ['Autenticación'],
         summary: 'Usuario de la sesión actual',
-        description: 'El frontend la usa para saber si hay sesión, porque JavaScript no puede leer la cookie.',
+        description:
+          'El frontend la usa para saber si hay sesión, porque JavaScript no puede leer la cookie. Devuelve rol y permisos actuales; una cuenta inactiva responde 403.',
         security: conSesion,
         responses: {
-          200: json('Usuario con sesión', { type: 'object', properties: { data: ref('Usuario') } }, { data: usuario }),
+          200: json('Usuario con sesión y permisos', { type: 'object', properties: { data: ref('UsuarioSesion') } }, { data: usuarioSesion }),
           401: noAutenticado,
+          403: cuentaInactiva,
         },
       },
     },
@@ -809,11 +840,16 @@ export const openapi = {
 
       UsuarioSesion: {
         type: 'object',
-        description: 'Lo que devuelve el login: el usuario sin creadoEn',
+        description: 'Lo que devuelven el login y GET /api/auth/me. Nunca incluye la contraseña ni su hash.',
         properties: {
           id: { type: 'integer' },
           nombre: { type: 'string' },
           email: { type: 'string', format: 'email' },
+          rol: { type: 'string', enum: ['administrador', 'empleado'] },
+          permisos: { type: 'array', items: { type: 'string' } },
+          solicitudAdmin: { type: 'string', enum: ['pendiente', 'aprobada', 'rechazada'], nullable: true },
+          activo: { type: 'boolean' },
+          creadoEn: { type: 'string', format: 'date-time' },
         },
       },
 
@@ -832,6 +868,8 @@ export const openapi = {
                   'CAPTCHA_INVALIDO',
                   'TOKEN_INVALIDO',
                   'NO_AUTENTICADO',
+                  'CUENTA_INACTIVA',
+                  'SIN_PERMISO',
                   'CREDENCIALES_INVALIDAS',
                   'NO_ENCONTRADO',
                   'CONFLICTO',

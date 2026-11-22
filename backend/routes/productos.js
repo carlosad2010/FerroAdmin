@@ -7,7 +7,7 @@ import {
   ajustarStock,
   eliminarProducto,
 } from '../controllers/productos.js';
-import { verificarToken } from '../middlewares/authMiddleware.js';
+import { requierePermiso, verificarToken } from '../middlewares/authMiddleware.js';
 import multer from 'multer';
 import { ErrorApi } from '../services/productos.js';
 
@@ -46,11 +46,11 @@ const procesarImagen = (req, res, next) => {
 // Todas las rutas de productos requieren sesión.
 router.use(verificarToken);
 
-router.get('/', listarProductos);
-router.get('/:id', obtenerProducto);
-router.post('/', procesarImagen, crearProducto);
-router.put('/:id', actualizarProducto);
-router.patch('/:id/stock', ajustarStock);
-router.delete('/:id', eliminarProducto);
+router.get('/', requierePermiso('productos:ver'), listarProductos);
+router.get('/:id', requierePermiso('productos:ver'), obtenerProducto);
+router.post('/', requierePermiso('productos:editar'), procesarImagen, crearProducto);
+router.put('/:id', requierePermiso('productos:editar'), actualizarProducto);
+router.patch('/:id/stock', requierePermiso('stock:ajustar'), ajustarStock);
+router.delete('/:id', requierePermiso('productos:eliminar'), eliminarProducto);
 
 export default router;
