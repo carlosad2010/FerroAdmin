@@ -11,6 +11,7 @@ import authRoutes from './routes/auth.js';
 import categoriasRoutes from './routes/categorias.js';
 import productosRoutes from './routes/productos.js';
 import actividadRoutes from './routes/actividad.js';
+import usuariosRoutes from './routes/usuarios.js';
 import tareasRoutes from './routes/tareas.js';
 
 const app = express();
@@ -29,6 +30,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/categorias', categoriasRoutes);
 app.use('/api/productos', productosRoutes);
 app.use('/api/actividad', actividadRoutes);
+app.use('/api/usuarios', usuariosRoutes);
 
 // Tareas programadas: las llama Vercel Cron, no el frontend (§11.3)
 app.use('/api/tareas', tareasRoutes);

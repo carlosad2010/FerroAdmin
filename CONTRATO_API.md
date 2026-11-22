@@ -350,7 +350,7 @@ Notas sobre la matriz:
 
 **Reglas de Gestión:**
 
-- No se puede quitar el rol al último administrador.
+- Siempre debe quedar al menos un Administrador activo: no se le puede quitar el rol ni inactivar su cuenta si eso dejara cero administradores activos.
 - Un administrador no puede quitarse el rol ni inactivarse a sí mismo.
 - Aprobar una solicitud convierte al usuario en Administrador; rechazarla lo deja como Empleado.
 
@@ -982,25 +982,25 @@ Todos exigen `usuarios:gestionar` (solo administradores). Las reglas de Gestión
 
 #### `GET /api/usuarios`
 
-Parámetros: `buscar` (nombre o correo), `rol`, `activo` (`true` o `false`), `solicitud=pendiente` (solo los que pidieron ser administradores), `pagina` y `limite`. `200 OK` con `{ "data": [<Usuario>], "meta": {...} }` (sin `permisos`).
+Parámetros: `buscar` (nombre o correo, máximo 150 caracteres), `rol`, `activo` (`true` o `false`), `solicitud=pendiente` (solo los que pidieron ser administradores), `pagina` y `limite`. `200 OK` con `{ "data": [<Usuario>], "meta": {...} }` (sin `permisos`).
 
 #### `PATCH /api/usuarios/:id/rol`
 
 Entrada: `{ "rol": "administrador" }`. `200 OK`: `{ "data": <Usuario> }`. El cambio aplica de inmediato, sin que el usuario cierre sesión.
 
-Errores: `400 VALIDACION`, `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 CONFLICTO` (quitar el rol al último administrador, o a uno mismo).
+Errores: `400 VALIDACION`, `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 CONFLICTO` (quitar el rol al último administrador activo, o a uno mismo).
 
 #### `PATCH /api/usuarios/:id/estado`
 
 Entrada: `{ "activo": false }`. Inactiva o reactiva la cuenta; un usuario inactivo no puede iniciar sesión y sus peticiones responden `403 CUENTA_INACTIVA`. `200 OK`: `{ "data": <Usuario> }`.
 
-Errores: `400 VALIDACION`, `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 CONFLICTO` (un administrador no puede inactivarse a sí mismo, ni se puede inactivar al último administrador).
+Errores: `400 VALIDACION`, `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 CONFLICTO` (un administrador no puede inactivarse a sí mismo ni se puede inactivar al último administrador activo).
 
 #### `PATCH /api/usuarios/:id/solicitud`
 
 Entrada: `{ "accion": "aprobar" }` o `{ "accion": "rechazar" }`. Aprobar convierte al usuario en Administrador (`solicitudAdmin: "aprobada"`); rechazar lo deja como Empleado (`"rechazada"`). `200 OK`: `{ "data": <Usuario> }`.
 
-Errores: `400 VALIDACION`, `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 TRANSICION_INVALIDA` (la solicitud no está pendiente).
+Errores: `400 VALIDACION`, `403 SIN_PERMISO`, `404 NO_ENCONTRADO`, `409 TRANSICION_INVALIDA` (la solicitud no está pendiente) o `409 CONFLICTO` (rechazarla dejaría el sistema sin un administrador activo, o quitaría el rol de administrador al actor).
 
 Cada cambio queda en la actividad (§5.14).
 
@@ -1382,7 +1382,7 @@ El plan de trabajo v2 tiene **41 tareas, de la T27 a la T67**. El contrato defin
 | T48 | API de ventas | Andrés | ⚪ Planeada |
 | T49 | API de anulación de ventas | Carlos | ⚪ Planeada |
 | T50 | API de pedidos (correo al proveedor, estados y cierre) | Carlos | ⚪ Planeada |
-| T51 | API de gestión de usuarios | Aaron | ⚪ Planeada |
+| T51 | API de gestión de usuarios | Aaron | ✅ Hecho |
 | T52 | Correo diario de stock faltante (completa T24) | Aaron | ⚪ Planeada |
 | T53 | Pantalla POS | Rafaela | ⚪ Planeada |
 | T54 | Tirilla de 80 mm e historial de ventas | Rafaela | ⚪ Planeada |

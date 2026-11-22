@@ -115,6 +115,15 @@ const parametroId = {
   example: 1,
 };
 
+const parametroIdUsuario = {
+  name: 'id',
+  in: 'path',
+  required: true,
+  description: 'Id del usuario',
+  schema: { type: 'integer', minimum: 1, maximum: 2147483647 },
+  example: 7,
+};
+
 const conSesion = [{ cookieSesion: [] }];
 
 // ---------- Documento ----------
@@ -135,7 +144,7 @@ export const openapi = {
       '',
       'La cookie es `HttpOnly`, así que no se escribe en el botón **Authorize**: se obtiene iniciando sesión. Cada CAPTCHA sirve una sola vez y vence a los 5 minutos.',
       '',
-      'Todos los errores tienen la misma forma: `{ "error": { "codigo", "mensaje", "detalles" } }`. `detalles` solo viene en los errores de validación de productos.',
+      'Todos los errores tienen la misma forma: `{ "error": { "codigo", "mensaje", "detalles" } }`. `detalles` viene cuando la validación identifica campos específicos.',
     ].join('\n'),
   },
   servers: [{ url: '/', description: 'Este servidor' }],
@@ -143,6 +152,7 @@ export const openapi = {
     { name: 'Productos', description: 'CRUD del inventario (CONTRATO_API.md §5.5). Requieren sesión.' },
     { name: 'Categorías', description: 'Lista para el formulario y el filtro (§5.4). Requiere sesión.' },
     { name: 'Actividad', description: 'Actividad reciente del Dashboard. Requiere sesión y `dashboard:ver`.' },
+    { name: 'Usuarios', description: 'Gestión de usuarios, roles y solicitudes. Requiere `usuarios:gestionar`.' },
     { name: 'Autenticación', description: 'CAPTCHA, registro, inicio y cierre de sesión (§5.3).' },
     { name: 'Estado', description: 'Comprobación de que el servidor responde (§5.6).' },
   ],
@@ -450,6 +460,210 @@ export const openapi = {
       },
     },
 
+    // ----- Usuarios -----
+    '/api/usuarios': {
+      get: {
+        tags: ['Usuarios'],
+        summary: 'Listar y filtrar usuarios',
+        description: 'Requiere `usuarios:gestionar`. La respuesta nunca incluye contraseñas, hashes ni permisos.',
+        security: conSesion,
+        parameters: [
+          {
+            name: 'buscar',
+            in: 'query',
+            description: 'Coincidencia parcial en el nombre o correo',
+            schema: { type: 'string', maxLength: 150 },
+          },
+          {
+            name: 'rol',
+            in: 'query',
+            schema: { type: 'string', enum: ['administrador', 'empleado'] },
+          },
+          {
+            name: 'activo',
+            in: 'query',
+            schema: { type: 'boolean' },
+          },
+          {
+            name: 'solicitud',
+            in: 'query',
+            description: 'Filtra las solicitudes de administrador pendientes',
+            schema: { type: 'string', enum: ['pendiente'] },
+          },
+          {
+            name: 'pagina',
+            in: 'query',
+            schema: { type: 'integer', minimum: 1, default: 1 },
+          },
+          {
+            name: 'limite',
+            in: 'query',
+            schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+          },
+        ],
+        responses: {
+          200: json('Usuarios que cumplen los filtros', ref('ListaUsuarios'), {
+            data: [{
+              id: 7,
+              nombre: 'Ana Gómez',
+              email: 'ana@ejemplo.com',
+              rol: 'administrador',
+              solicitudAdmin: null,
+              activo: true,
+              creadoEn: '2026-11-06T15:30:00.000Z',
+            }],
+            meta: { total: 1, pagina: 1, limite: 20, totalPaginas: 1 },
+          }),
+          400: error('Algún filtro es inválido', {
+            'Rol inválido': validacion([
+              { campo: 'rol', mensaje: 'Debe ser uno de: administrador, empleado' },
+            ]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+        },
+      },
+    },
+    '/api/usuarios/{id}/rol': {
+      patch: {
+        tags: ['Usuarios'],
+        summary: 'Cambiar el rol de un usuario',
+        description: 'Requiere `usuarios:gestionar`. El cambio surte efecto en las peticiones siguientes.',
+        security: conSesion,
+        parameters: [parametroIdUsuario],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: ref('CambiarRolUsuario'),
+              example: { rol: 'administrador' },
+            },
+          },
+        },
+        responses: {
+          200: json('Rol actualizado', { type: 'object', properties: { data: ref('UsuarioGestion') } }, {
+            data: {
+              id: 8,
+              nombre: 'Luis Pérez',
+              email: 'luis@ejemplo.com',
+              rol: 'administrador',
+              solicitudAdmin: null,
+              activo: true,
+              creadoEn: '2026-11-06T15:30:00.000Z',
+            },
+          }),
+          400: error('El id o el rol es inválido', {
+            'Rol inválido': validacion([
+              { campo: 'rol', mensaje: 'Debe ser uno de: administrador, empleado' },
+            ]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: error('El usuario no existe', {
+            'No existe': cuerpoError('NO_ENCONTRADO', 'El usuario no existe'),
+          }),
+          409: error('La operación dejaría el sistema sin un administrador activo o el administrador intenta cambiarse a sí mismo', {
+            'Último administrador activo': cuerpoError('CONFLICTO', 'Debe quedar al menos un administrador activo'),
+            'Cambio propio': cuerpoError('CONFLICTO', 'No puedes quitarte el rol de administrador'),
+          }),
+        },
+      },
+    },
+    '/api/usuarios/{id}/estado': {
+      patch: {
+        tags: ['Usuarios'],
+        summary: 'Activar o inactivar una cuenta',
+        description: 'Requiere `usuarios:gestionar`. Un usuario inactivo no puede iniciar sesión ni usar la API.',
+        security: conSesion,
+        parameters: [parametroIdUsuario],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: ref('CambiarEstadoUsuario'),
+              example: { activo: false },
+            },
+          },
+        },
+        responses: {
+          200: json('Estado actualizado', { type: 'object', properties: { data: ref('UsuarioGestion') } }, {
+            data: {
+              id: 8,
+              nombre: 'Luis Pérez',
+              email: 'luis@ejemplo.com',
+              rol: 'empleado',
+              solicitudAdmin: null,
+              activo: false,
+              creadoEn: '2026-11-06T15:30:00.000Z',
+            },
+          }),
+          400: error('El id o el estado es inválido', {
+            'Estado inválido': validacion([
+              { campo: 'activo', mensaje: 'Debe ser true o false' },
+            ]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: error('El usuario no existe', {
+            'No existe': cuerpoError('NO_ENCONTRADO', 'El usuario no existe'),
+          }),
+          409: error('La operación no está permitida', {
+            'Inactivar la propia cuenta': cuerpoError('CONFLICTO', 'No puedes inactivar tu propia cuenta'),
+            'Último administrador activo': cuerpoError('CONFLICTO', 'Debe quedar al menos un administrador activo'),
+          }),
+        },
+      },
+    },
+    '/api/usuarios/{id}/solicitud': {
+      patch: {
+        tags: ['Usuarios'],
+        summary: 'Aprobar o rechazar una solicitud de administrador',
+        description: 'Requiere `usuarios:gestionar`. Solo se puede resolver una solicitud pendiente.',
+        security: conSesion,
+        parameters: [parametroIdUsuario],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: ref('ResolverSolicitudAdmin'),
+              example: { accion: 'aprobar' },
+            },
+          },
+        },
+        responses: {
+          200: json('Solicitud resuelta', { type: 'object', properties: { data: ref('UsuarioGestion') } }, {
+            data: {
+              id: 8,
+              nombre: 'Luis Pérez',
+              email: 'luis@ejemplo.com',
+              rol: 'administrador',
+              solicitudAdmin: 'aprobada',
+              activo: true,
+              creadoEn: '2026-11-06T15:30:00.000Z',
+            },
+          }),
+          400: error('El id o la acción es inválida', {
+            'Acción inválida': validacion([
+              { campo: 'accion', mensaje: 'Debe ser una de: aprobar, rechazar' },
+            ]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: error('El usuario no existe', {
+            'No existe': cuerpoError('NO_ENCONTRADO', 'El usuario no existe'),
+          }),
+          409: error('La solicitud ya fue resuelta o la operación no está permitida', {
+            'Solicitud no pendiente': cuerpoError(
+              'TRANSICION_INVALIDA',
+              'La solicitud de administrador ya no está pendiente'
+            ),
+            'Último administrador activo': cuerpoError('CONFLICTO', 'Debe quedar al menos un administrador activo'),
+            'Cambio propio': cuerpoError('CONFLICTO', 'No puedes quitarte el rol de administrador'),
+          }),
+        },
+      },
+    },
+
     // ----- Autenticación -----
     '/api/auth/captcha': {
       get: {
@@ -746,6 +960,60 @@ export const openapi = {
         },
       },
 
+      UsuarioGestion: {
+        type: 'object',
+        description: 'Usuario para la pantalla de Gestión. Nunca incluye contraseña, hash ni permisos.',
+        properties: {
+          id: { type: 'integer' },
+          nombre: { type: 'string' },
+          email: { type: 'string', format: 'email' },
+          rol: { type: 'string', enum: ['administrador', 'empleado'] },
+          solicitudAdmin: { type: 'string', enum: ['pendiente', 'aprobada', 'rechazada'], nullable: true },
+          activo: { type: 'boolean' },
+          creadoEn: { type: 'string', format: 'date-time' },
+        },
+      },
+
+      ListaUsuarios: {
+        type: 'object',
+        properties: {
+          data: { type: 'array', items: ref('UsuarioGestion') },
+          meta: {
+            type: 'object',
+            properties: {
+              total: { type: 'integer' },
+              pagina: { type: 'integer' },
+              limite: { type: 'integer' },
+              totalPaginas: { type: 'integer' },
+            },
+          },
+        },
+      },
+
+      CambiarRolUsuario: {
+        type: 'object',
+        required: ['rol'],
+        properties: {
+          rol: { type: 'string', enum: ['administrador', 'empleado'] },
+        },
+      },
+
+      CambiarEstadoUsuario: {
+        type: 'object',
+        required: ['activo'],
+        properties: {
+          activo: { type: 'boolean' },
+        },
+      },
+
+      ResolverSolicitudAdmin: {
+        type: 'object',
+        required: ['accion'],
+        properties: {
+          accion: { type: 'string', enum: ['aprobar', 'rechazar'] },
+        },
+      },
+
       Producto: {
         type: 'object',
         properties: {
@@ -952,13 +1220,14 @@ export const openapi = {
                   'NO_ENCONTRADO',
                   'CONFLICTO',
                   'STOCK_INSUFICIENTE',
+                  'TRANSICION_INVALIDA',
                   'ERROR_INTERNO',
                 ],
               },
               mensaje: { type: 'string', description: 'Texto en español que se puede mostrar al usuario' },
               detalles: {
                 type: 'array',
-                description: 'Solo en errores de validación de productos: una entrada por campo',
+                description: 'Una entrada por campo cuando la validación identifica errores específicos',
                 items: {
                   type: 'object',
                   properties: { campo: { type: 'string' }, mensaje: { type: 'string' } },
