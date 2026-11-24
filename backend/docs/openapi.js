@@ -152,6 +152,7 @@ export const openapi = {
     { name: 'Productos', description: 'CRUD del inventario (CONTRATO_API.md §5.5). Requieren sesión.' },
     { name: 'Categorías', description: 'Lista para el formulario y el filtro (§5.4). Requiere sesión.' },
     { name: 'Actividad', description: 'Actividad reciente del Dashboard. Requiere sesión y `dashboard:ver`.' },
+    { name: 'Dashboard', description: 'Resumen del inventario para el Dashboard. Requiere sesión y `dashboard:ver`.' },
     { name: 'Usuarios', description: 'Gestión de usuarios, roles y solicitudes. Requiere `usuarios:gestionar`.' },
     { name: 'Tareas programadas', description: 'Tareas invocadas por Vercel Cron con secreto Bearer.' },
     { name: 'Autenticación', description: 'CAPTCHA, registro, inicio y cierre de sesión (§5.3).' },
@@ -454,6 +455,36 @@ export const openapi = {
             'Límite fuera de rango': validacion([
               { campo: 'limite', mensaje: 'Debe ser un número entero entre 1 y 50' },
             ]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+        },
+      },
+    },
+
+    // ----- Dashboard -----
+    '/api/dashboard/resumen': {
+      get: {
+        tags: ['Dashboard'],
+        summary: 'Resumen del inventario',
+        description: 'Requiere `dashboard:ver`. Cuenta los productos activos: agotado = 0 unidades, stock bajo = de 1 a 5, en stock = 6 o más. La campana de alertas muestra `stockBajo + agotados`.',
+        security: conSesion,
+        responses: {
+          200: json('Contadores del inventario', {
+            type: 'object',
+            properties: {
+              data: {
+                type: 'object',
+                properties: {
+                  totalProductos: { type: 'integer', example: 120 },
+                  enStock: { type: 'integer', example: 95 },
+                  stockBajo: { type: 'integer', example: 18 },
+                  agotados: { type: 'integer', example: 7 },
+                },
+              },
+            },
+          }, {
+            data: { totalProductos: 120, enStock: 95, stockBajo: 18, agotados: 7 },
           }),
           401: noAutenticado,
           403: sinPermiso,

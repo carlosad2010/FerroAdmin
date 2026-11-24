@@ -14,6 +14,7 @@ import authRoutes from '../routes/auth.js';
 import categoriasRoutes from '../routes/categorias.js';
 import productosRoutes from '../routes/productos.js';
 import actividadRoutes from '../routes/actividad.js';
+import dashboardRoutes from '../routes/dashboard.js';
 import usuariosRoutes from '../routes/usuarios.js';
 import tareasRoutes from '../routes/tareas.js';
 
@@ -25,6 +26,7 @@ const MONTAJE = {
   '/api/categorias': categoriasRoutes,
   '/api/productos': productosRoutes,
   '/api/actividad': actividadRoutes,
+  '/api/dashboard': dashboardRoutes,
   '/api/usuarios': usuariosRoutes,
   '/api/tareas': tareasRoutes,
 };
