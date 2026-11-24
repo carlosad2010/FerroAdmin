@@ -2,6 +2,7 @@ import { obtenerSesion, activarLogin, activarRegistro } from './auth.js';
 import { mostrarInventario } from './inventario.js';
 import { montarRecuperar, montarRestablecer } from './recuperacion.js'; // LINEA NUEVA
 import { activarMenuCuenta } from './cuenta.js'; // T25
+import { mostrarGestion } from './gestion.js';
 
 const vista = document.getElementById('vista');
 
@@ -134,6 +135,19 @@ function mostrar404() {
   `;
 }
 
+function mostrarSinPermiso() {
+  mostrarCascaron(cascaronApp, cascaronAuth);
+  document.title = 'Sin permiso | FerroAdmin';
+  cascaronApp.innerHTML = `
+    <main class="contenedor vista-404">
+      <p class="codigo">403</p>
+      <h1>No tienes permiso</h1>
+      <p>Tu rol no puede acceder a esta pantalla.</p>
+      <a class="btn btn-acento" href="#/inventario">Volver al inicio</a>
+    </main>
+  `;
+}
+
 // Cada cambio de ruta recibe un número: si mientras se consulta la sesión
 // el usuario cambia otra vez de ruta, la respuesta vieja se descarta.
 let navegacion = 0;
@@ -153,7 +167,7 @@ async function mostrarVista() {
     return;
   }
 
-  if (!['/', '/login', '/registro', '/inventario', '/productos'].includes(ruta)) {
+  if (!['/', '/login', '/registro', '/inventario', '/productos', '/gestion', '/sin-permiso'].includes(ruta)) {
     mostrar404();
     return;
   }
@@ -172,6 +186,17 @@ async function mostrarVista() {
     document.title = `${ruta === '/productos' ? 'Productos' : 'Inventario'} | FerroAdmin`;
     mostrarInventario(cascaronApp, usuario, ruta === '/productos');
     activarMenuCuenta(cascaronApp); // T25: menú de la cuenta (cambiar contraseña)
+  } else if (ruta === '/gestion') {
+    if (!usuario.permisos?.includes('usuarios:gestionar')) {
+      location.hash = '#/sin-permiso';
+      return;
+    }
+    mostrarCascaron(cascaronApp, cascaronAuth);
+    document.title = 'Gestión | FerroAdmin';
+    mostrarGestion(cascaronApp, usuario);
+    activarMenuCuenta(cascaronApp);
+  } else if (ruta === '/sin-permiso') {
+    mostrarSinPermiso();
   } else {
     location.hash = '#/inventario';
   }

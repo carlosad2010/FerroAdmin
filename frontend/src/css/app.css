@@ -211,6 +211,10 @@
 .herramientas .campo input,
 .herramientas .campo select { min-height: 2.75rem; }
 
+.herramientas-gestion {
+  grid-template-columns: 1fr;
+}
+
 /* Pie del listado: resumen ("42 productos · Página 1 de 5") y botones Anterior/Siguiente */
 .paginacion {
   display: flex;
@@ -300,6 +304,7 @@
   .indicador { flex-direction: row; }
   .app-usuario-nombre { display: inline; }
   .herramientas { grid-template-columns: 1fr 14rem; }
+  .herramientas-gestion { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .app-superior,
   .app-lateral { padding-inline: var(--espacio-4); }
   .app-contenido { padding: var(--espacio-5) var(--espacio-4); }
