@@ -3,6 +3,8 @@ import { mostrarInventario } from './inventario.js';
 import { montarRecuperar, montarRestablecer } from './recuperacion.js'; // LINEA NUEVA
 import { mostrarDashboard } from './dashboard.js'; // T33
 import { mostrarGestion } from './gestion.js';
+import { mostrarDescuentos } from './descuentos.js';
+import { mostrarPedidos } from './pedidos.js';
 
 const vista = document.getElementById('vista');
 
@@ -167,7 +169,7 @@ async function mostrarVista() {
     return;
   }
 
-  if (!['/', '/login', '/registro', '/dashboard', '/inventario', '/productos', '/gestion', '/sin-permiso'].includes(ruta)) {
+  if (!['/', '/login', '/registro', '/dashboard', '/inventario', '/productos', '/pedidos', '/gestion', '/gestion/descuentos', '/sin-permiso'].includes(ruta)) {
     mostrar404();
     return;
   }
@@ -194,6 +196,14 @@ async function mostrarVista() {
     mostrarCascaron(cascaronApp, cascaronAuth);
     document.title = `${ruta === '/productos' ? 'Productos' : 'Inventario'} | FerroAdmin`;
     mostrarInventario(cascaronApp, usuario, ruta === '/productos');
+  } else if (ruta === '/pedidos') {
+    if (!usuario.permisos?.includes('pedidos:editar')) {
+      location.hash = '#/sin-permiso';
+      return;
+    }
+    mostrarCascaron(cascaronApp, cascaronAuth);
+    document.title = 'Pedidos | FerroAdmin';
+    mostrarPedidos(cascaronApp, usuario);
   } else if (ruta === '/gestion') {
     if (!usuario.permisos?.includes('usuarios:gestionar')) {
       location.hash = '#/sin-permiso';
@@ -202,6 +212,14 @@ async function mostrarVista() {
     mostrarCascaron(cascaronApp, cascaronAuth);
     document.title = 'Gestión | FerroAdmin';
     mostrarGestion(cascaronApp, usuario);
+  } else if (ruta === '/gestion/descuentos') {
+    if (!usuario.permisos?.includes('descuentos:gestionar')) {
+      location.hash = '#/sin-permiso';
+      return;
+    }
+    mostrarCascaron(cascaronApp, cascaronAuth);
+    document.title = 'Descuentos | Gestión | FerroAdmin';
+    mostrarDescuentos(cascaronApp, usuario);
   } else if (ruta === '/sin-permiso') {
     mostrarSinPermiso();
   } else {

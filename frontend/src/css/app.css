@@ -237,6 +237,47 @@
   grid-template-columns: 1fr;
 }
 
+.herramientas-descuentos {
+  grid-template-columns: 1fr;
+}
+
+.descuento-referencia[hidden] {
+  display: none;
+}
+
+.formulario-tope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--espacio-2);
+}
+
+.formulario-tope .campo {
+  width: min(100%, 16rem);
+  margin-bottom: 0;
+}
+
+.pestanas-gestion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-2);
+}
+
+.opcion-filtro {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  min-height: var(--alto-control);
+  font-size: var(--texto-sm);
+  font-weight: 600;
+}
+
+.opcion-filtro input {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--color-primario);
+}
+
 /* Pie del listado: resumen ("42 productos · Página 1 de 5") y botones Anterior/Siguiente */
 .paginacion {
   display: flex;
@@ -327,6 +368,7 @@
   .app-usuario-nombre { display: inline; }
   .herramientas { grid-template-columns: 1fr 14rem; }
   .herramientas-gestion { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .herramientas-descuentos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .app-superior,
   .app-lateral { padding-inline: var(--espacio-4); }
   .app-contenido { padding: var(--espacio-5) var(--espacio-4); }

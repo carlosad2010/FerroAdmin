@@ -1388,7 +1388,7 @@ El plan de trabajo v2 tiene **41 tareas, de la T27 a la T67**. El contrato defin
 | T54 | Tirilla de 80 mm e historial de ventas | Rafaela | ⚪ Planeada |
 | T55 | Pantalla de pedidos | Aaron | ⚪ Planeada |
 | T56 | Pantalla de gestión de usuarios | Aaron | ✅ Hecho |
-| T57 | Pantalla de descuentos en Gestión | Aaron | ⚪ Planeada |
+| T57 | Pantalla de descuentos en Gestión | Aaron | ✅ Hecho |
 | T58 | Tabla de inventario del Dashboard | Andrés | ⚪ Planeada |
 | T59 | Panel "Actividad reciente" | Carlos | ⚪ Planeada |
 | T65 | API de ingresos de mercancía (recibir un pedido y sumar al inventario) | Carlos | ⚪ Planeada |
