@@ -16,6 +16,7 @@ import tareasRoutes from './routes/tareas.js';
 import dashboardRoutes from './routes/dashboard.js';
 import descuentosRoutes from './routes/descuentos.js'; // T41
 import parametrosRoutes from './routes/parametros.js'; // T41
+import ventasRoutes from './routes/ventas.js'; // T48
 
 const app = express();
 
@@ -37,6 +38,7 @@ app.use('/api/usuarios', usuariosRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/descuentos', descuentosRoutes); // T41
 app.use('/api/parametros', parametrosRoutes); // T41
+app.use('/api/ventas', ventasRoutes); // T48
 
 // Tareas programadas: las llama Vercel Cron, no el frontend (§11.3)
 app.use('/api/tareas', tareasRoutes);

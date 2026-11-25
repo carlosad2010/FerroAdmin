@@ -157,6 +157,62 @@ const descuentoNoEncontrado = error('El descuento no existe', {
 
 const parametroIdDescuento = { ...parametroId, description: 'Id del descuento' };
 
+// El ejemplo del §5.1 y §6.1: tres líneas, descuento propio y descuento de la venta.
+const ventaResumenEjemplo = {
+  id: 31,
+  numero: 'V-000031',
+  estado: 'registrada',
+  vendedor: { id: 7, nombre: 'Ana Gómez' },
+  cliente: { id: 4, nombre: 'Distribuidora Andina S.A.S.', tipoDocumento: 'NIT', numeroDocumento: '900123456' },
+  subtotal: 78000,
+  descuento: 7800,
+  base: 70200,
+  iva: 10152,
+  total: 80352,
+  medioPago: 'efectivo',
+  recibido: 100000,
+  cambio: 19648,
+  referencia: null,
+  creadoEn: '2026-11-21T15:30:00.000Z',
+  anulacion: null,
+};
+
+const ventaEjemplo = {
+  id: 31,
+  numero: 'V-000031',
+  estado: 'registrada',
+  vendedor: { id: 7, nombre: 'Ana Gómez' },
+  cliente: { id: 4, nombre: 'Distribuidora Andina S.A.S.', tipoDocumento: 'NIT', numeroDocumento: '900123456' },
+  lineas: [
+    { productoId: 15, nombre: 'Martillo de uña 16 oz', precioUnitario: 28500, tarifaIva: 19, cantidad: 2, descuentoId: 2, descuentoNombre: 'Promo martillos', descuentoPct: 10, descuentoValor: 5700, base: 51300, iva: 9747, total: 61047 },
+    { productoId: 22, nombre: 'Tornillos (bolsa)', precioUnitario: 4000, tarifaIva: 0, cantidad: 3, descuentoId: 3, descuentoNombre: 'Cliente frecuente', descuentoPct: 10, descuentoValor: 1200, base: 10800, iva: 0, total: 10800 },
+    { productoId: 31, nombre: 'Cinta métrica 5 m', precioUnitario: 9000, tarifaIva: 5, cantidad: 1, descuentoId: 3, descuentoNombre: 'Cliente frecuente', descuentoPct: 10, descuentoValor: 900, base: 8100, iva: 405, total: 8505 },
+  ],
+  subtotal: 78000,
+  descuento: 7800,
+  base: 70200,
+  iva: 10152,
+  ivaPorTarifa: [
+    { tarifa: 19, base: 51300, iva: 9747 },
+    { tarifa: 5, base: 8100, iva: 405 },
+    { tarifa: 0, base: 10800, iva: 0 },
+  ],
+  total: 80352,
+  medioPago: 'efectivo',
+  recibido: 100000,
+  cambio: 19648,
+  referencia: null,
+  creadoEn: '2026-11-21T15:30:00.000Z',
+  anulacion: null,
+  negocio: {
+    nombre: 'Ferretería El Tornillo',
+    nit: '900.000.000-0',
+    direccion: 'Calle 1 # 2-3',
+    telefono: '3000000000',
+    mensaje: 'Gracias por su compra',
+  },
+};
+
 // ---------- Documento ----------
 
 export const openapi = {
@@ -183,6 +239,7 @@ export const openapi = {
     { name: 'Productos', description: 'CRUD del inventario (CONTRATO_API.md §5.5). Requieren sesión.' },
     { name: 'Categorías', description: 'Lista para el formulario y el filtro (§5.4). Requiere sesión.' },
     { name: 'Descuentos', description: 'Descuentos parametrizables y tope máximo (T41, §5.8).' },
+    { name: 'Ventas', description: 'Ventas del POS (T48, §5.11). Requieren `ventas:crear`.' },
     { name: 'Actividad', description: 'Actividad reciente del Dashboard. Requiere sesión y `dashboard:ver`.' },
     { name: 'Dashboard', description: 'Resumen del inventario para el Dashboard. Requiere sesión y `dashboard:ver`.' },
     { name: 'Usuarios', description: 'Gestión de usuarios, roles y solicitudes. Requiere `usuarios:gestionar`.' },
@@ -747,6 +804,120 @@ export const openapi = {
       },
     },
 
+    // ----- Ventas (T48) -----
+    '/api/ventas': {
+      post: {
+        tags: ['Ventas'],
+        summary: 'Registrar una venta (POS)',
+        description: [
+          'Requiere `ventas:crear`. Todo en una transacción que bloquea el stock: si algo falla, no se guarda nada.',
+          '',
+          '- **Los precios, el IVA y los totales no se envían:** los calcula el servidor (§6.1). Base e IVA de cada línea se redondean al peso.',
+          '- Cada línea lleva `descuentoId` (un descuento creado que aplique al producto) o `descuentoLibrePct`. Toda la venta: `descuentoVentaId` (alcance `venta`) o `descuentoVentaLibrePct`. El de la venta solo se aplica a las líneas sin descuento propio.',
+          '- **Descuento libre:** solo con `ventas:descuento_libre` (administrador). Un empleado recibe 403; si supera el tope, 400.',
+          '- Cada producto va en una sola línea. `clienteId` es opcional (sin él, "Consumidor final").',
+          '- Con `efectivo`, `recibido` es obligatorio y mayor o igual al total; el servidor calcula el `cambio`. Con tarjeta o transferencia, `referencia` es opcional.',
+          '',
+          'Descuenta el stock, registra un movimiento `SALIDA` por producto (referencia = número de venta) y la actividad. Numeración `V-000001`.',
+        ].join('\n'),
+        security: conSesion,
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: ref('VentaEntrada'),
+              example: {
+                items: [
+                  { productoId: 15, cantidad: 2, descuentoId: 2 },
+                  { productoId: 22, cantidad: 3 },
+                  { productoId: 31, cantidad: 1 },
+                ],
+                descuentoVentaId: 3,
+                clienteId: 4,
+                medioPago: 'efectivo',
+                recibido: 100000,
+                referencia: null,
+              },
+            },
+          },
+        },
+        responses: {
+          201: json('Venta registrada, completa', ref('RespuestaVenta'), { data: ventaEjemplo }),
+          400: error('Datos inválidos, descuento que no se puede usar, producto inactivo o efectivo insuficiente', {
+            'Descuento vencido': validacion([{ campo: 'items[0].descuentoId', mensaje: 'El descuento "Promo martillos" no está vigente' }]),
+            'Efectivo insuficiente': validacion([{ campo: 'recibido', mensaje: 'Lo recibido no alcanza: el total es $ 80.352' }]),
+          }),
+          401: noAutenticado,
+          403: error('Sin ventas:crear, o un empleado que envía un descuento libre', {
+            'Descuento libre': cuerpoError('SIN_PERMISO', 'No tienes permiso para escribir un descuento libre'),
+          }),
+          404: error('El producto o el cliente no existen', {
+            'Producto inexistente': cuerpoError('NO_ENCONTRADO', 'El producto 999 no existe'),
+            'Cliente inexistente': cuerpoError('NO_ENCONTRADO', 'El cliente no existe'),
+          }),
+          409: error('Algún producto no tiene stock suficiente. No se guardó nada', {
+            'Stock insuficiente': {
+              error: {
+                codigo: 'STOCK_INSUFICIENTE',
+                mensaje: 'No hay stock suficiente para un producto',
+                detalles: [
+                  { campo: 'items.15', productoId: 15, nombre: 'Martillo de uña 16 oz', disponible: 2, solicitado: 5, mensaje: 'Solo hay 2 unidades' },
+                ],
+              },
+            },
+          }),
+        },
+      },
+      get: {
+        tags: ['Ventas'],
+        summary: 'Historial de ventas',
+        description:
+          'Requiere `ventas:crear`. Del más reciente al más antiguo, sin `lineas`. Sin `ventas:ver_todas` (empleado) solo trae sus ventas y se ignora `vendedorId`. `desde` y `hasta` son días en hora de Colombia; `hasta` incluye todo ese día.',
+        security: conSesion,
+        parameters: [
+          { name: 'desde', in: 'query', schema: { type: 'string', format: 'date' } },
+          { name: 'hasta', in: 'query', schema: { type: 'string', format: 'date' } },
+          { name: 'estado', in: 'query', schema: { type: 'string', enum: ['registrada', 'anulada'] } },
+          { name: 'clienteId', in: 'query', schema: { type: 'integer', minimum: 1 } },
+          { name: 'buscar', in: 'query', description: 'Parte del número de venta', schema: { type: 'string', maxLength: 20 } },
+          { name: 'vendedorId', in: 'query', description: 'Solo administradores', schema: { type: 'integer', minimum: 1 } },
+          { name: 'pagina', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+          { name: 'limite', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+        ],
+        responses: {
+          200: json('Ventas', ref('ListaVentas'), {
+            data: [ventaResumenEjemplo],
+            meta: { total: 1, pagina: 1, limite: 20, totalPaginas: 1 },
+          }),
+          400: error('Algún parámetro es inválido', {
+            'Fechas al revés': validacion([{ campo: 'hasta', mensaje: 'No puede ser anterior a desde' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+        },
+      },
+    },
+
+    '/api/ventas/{id}': {
+      get: {
+        tags: ['Ventas'],
+        summary: 'Comprobante de una venta',
+        description:
+          'Requiere `ventas:crear`. La venta completa, con `lineas`, `ivaPorTarifa` y el bloque `negocio` (variables `NEGOCIO_*`), para imprimir la tirilla. Un empleado que pide la venta de otro recibe 404.',
+        security: conSesion,
+        parameters: [{ ...parametroId, description: 'Id de la venta' }],
+        responses: {
+          200: json('La venta', ref('RespuestaVenta'), { data: ventaEjemplo }),
+          400: error('El id no es un entero positivo', { 'Id inválido': idInvalido }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: error('La venta no existe (o es de otro vendedor)', {
+            'No existe': cuerpoError('NO_ENCONTRADO', 'La venta no existe'),
+          }),
+        },
+      },
+    },
+
     // ----- Usuarios -----
     '/api/usuarios': {
       get: {
@@ -1307,6 +1478,111 @@ export const openapi = {
           pagina: { type: 'integer' },
           limite: { type: 'integer' },
           totalPaginas: { type: 'integer' },
+        },
+      },
+
+      VentaEntrada: {
+        type: 'object',
+        required: ['items', 'medioPago'],
+        properties: {
+          items: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 100,
+            items: {
+              type: 'object',
+              required: ['productoId', 'cantidad'],
+              properties: {
+                productoId: { type: 'integer', minimum: 1, description: 'Cada producto en una sola línea' },
+                cantidad: { type: 'integer', minimum: 1 },
+                descuentoId: { type: 'integer', minimum: 1, description: 'Descuento creado que aplique al producto' },
+                descuentoLibrePct: { type: 'number', description: 'Solo administradores, hasta el tope' },
+              },
+            },
+          },
+          descuentoVentaId: { type: 'integer', minimum: 1, description: 'Descuento de alcance venta' },
+          descuentoVentaLibrePct: { type: 'number', description: 'Solo administradores, hasta el tope' },
+          clienteId: { type: 'integer', minimum: 1, nullable: true },
+          medioPago: { type: 'string', enum: ['efectivo', 'tarjeta', 'transferencia'] },
+          recibido: { type: 'integer', minimum: 0, description: 'Obligatorio con efectivo; pesos enteros' },
+          referencia: { type: 'string', maxLength: 60, nullable: true, description: 'Opcional con tarjeta o transferencia' },
+        },
+      },
+
+      LineaVenta: {
+        type: 'object',
+        properties: {
+          productoId: { type: 'integer' },
+          nombre: { type: 'string', description: 'Copia del nombre al vender' },
+          precioUnitario: { type: 'number', description: 'Copia del precio sin IVA al vender' },
+          tarifaIva: { type: 'integer', enum: [0, 5, 19] },
+          cantidad: { type: 'integer' },
+          descuentoId: { type: 'integer', nullable: true, description: 'null si no hubo descuento o fue libre' },
+          descuentoNombre: { type: 'string', nullable: true },
+          descuentoPct: { type: 'number' },
+          descuentoValor: { type: 'integer' },
+          base: { type: 'integer' },
+          iva: { type: 'integer' },
+          total: { type: 'integer' },
+        },
+      },
+
+      Venta: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' },
+          numero: { type: 'string', example: 'V-000031' },
+          estado: { type: 'string', enum: ['registrada', 'anulada'] },
+          vendedor: { type: 'object', properties: { id: { type: 'integer' }, nombre: { type: 'string' } } },
+          cliente: {
+            type: 'object',
+            nullable: true,
+            description: 'null = Consumidor final',
+            properties: {
+              id: { type: 'integer' },
+              nombre: { type: 'string' },
+              tipoDocumento: { type: 'string' },
+              numeroDocumento: { type: 'string' },
+            },
+          },
+          lineas: { type: 'array', items: ref('LineaVenta'), description: 'Solo en el detalle' },
+          subtotal: { type: 'integer' },
+          descuento: { type: 'integer' },
+          base: { type: 'integer' },
+          iva: { type: 'integer' },
+          ivaPorTarifa: {
+            type: 'array',
+            description: 'Solo en el detalle',
+            items: { type: 'object', properties: { tarifa: { type: 'integer' }, base: { type: 'integer' }, iva: { type: 'integer' } } },
+          },
+          total: { type: 'integer' },
+          medioPago: { type: 'string', enum: ['efectivo', 'tarjeta', 'transferencia'] },
+          recibido: { type: 'integer', nullable: true },
+          cambio: { type: 'integer', nullable: true },
+          referencia: { type: 'string', nullable: true },
+          creadoEn: { type: 'string', format: 'date-time' },
+          anulacion: { type: 'object', nullable: true },
+          negocio: {
+            type: 'object',
+            description: 'Solo en el detalle',
+            properties: {
+              nombre: { type: 'string' },
+              nit: { type: 'string' },
+              direccion: { type: 'string' },
+              telefono: { type: 'string' },
+              mensaje: { type: 'string' },
+            },
+          },
+        },
+      },
+
+      RespuestaVenta: { type: 'object', properties: { data: ref('Venta') } },
+
+      ListaVentas: {
+        type: 'object',
+        properties: {
+          data: { type: 'array', items: ref('Venta') },
+          meta: ref('Meta'),
         },
       },
 
