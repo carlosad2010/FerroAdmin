@@ -1,5 +1,5 @@
 import { api, ErrorApi } from './api.js';
-import { cerrarSesion } from './auth.js';
+import { cascaronHtml, activarCascaron } from './componentes/cascaron.js'; // T33
 import { esc, icono, precio as precioCOP } from './componentes/formato.js';
 import { abrirModal, campo, marcar } from './componentes/modal.js';
 import { tablaHtml, paginacionHtml, activarPaginacion } from './componentes/tabla.js';
@@ -27,71 +27,38 @@ const mensajeDe = (error) =>
 
 // ---------- Plantilla ----------
 
-function iniciales(nombre) {
-  return nombre
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((palabra) => palabra[0]?.toUpperCase() ?? '')
-    .join('');
-}
-
-const plantilla = (usuario, verProductos) => `
-  <div class="app">
-    <aside class="app-lateral">
-      <a class="marca" href="#/inventario">
-        <svg class="marca-logo" aria-hidden="true" focusable="false"><use href="/iconos.svg#logo" /></svg>
-        <span><span class="marca-nombre">FerroAdmin</span><span class="marca-lema">Gestión de inventario</span></span>
-      </a>
-      <nav aria-label="Principal">
-        <ul class="app-nav">
-          <li><a href="#/inventario"${verProductos ? '' : ' aria-current="page"'}>${icono('i-caja')}Inventario</a></li>
-          <li><a href="#/productos"${verProductos ? ' aria-current="page"' : ''}>${icono('i-etiqueta')}Productos</a></li>
-        </ul>
-      </nav>
-      <button class="app-salir" type="button" id="btn-salir">${icono('i-salir')}Cerrar sesión</button>
-    </aside>
-
-    <div class="app-principal">
-      <header class="app-superior">
-        <label class="buscador">
-          ${icono('i-buscar')}
-          <span class="sr-only">Buscar producto</span>
-          <input type="search" id="buscar" placeholder="Buscar producto" maxlength="100" autocomplete="off" />
-        </label>
-        <div class="app-usuario">
-          <span class="avatar" aria-hidden="true">${esc(iniciales(usuario.nombre ?? ''))}</span>
-          <span class="app-usuario-nombre">${esc(usuario.nombre ?? '')}</span>
-        </div>
-      </header>
-
-      <main class="app-contenido">
-        <div class="cabecera-pagina">
-          <h1>${verProductos ? 'Productos' : 'Inventario'}</h1>
-          <p>${verProductos ? 'Catálogo visual de productos' : 'Catálogo y existencias'}</p>
-        </div>
-
-        <section class="tarjeta seccion" aria-labelledby="t-inventario">
-          <div class="seccion-cabecera">
-            <h2 id="t-inventario">${verProductos ? 'Catálogo de productos' : 'Productos'}</h2>
-            <button class="btn btn-acento btn-pequeno" type="button" id="btn-nuevo">${icono('i-mas', 'icono-sm')}Nuevo producto</button>
-          </div>
-
-          <div class="herramientas">
-            <div class="campo">
-              <label for="filtro-categoria">Categoría</label>
-              <select id="filtro-categoria"><option value="">Todas las categorías</option></select>
-            </div>
-          </div>
-
-          <div id="aviso" aria-live="polite"></div>
-          <div id="listado"></div>
-
-          <div id="paginacion"></div>
-        </section>
-      </main>
-    </div>
+// T33: el menú y la barra superior salen del cascarón común (componentes/cascaron.js).
+const plantilla = (usuario, verProductos) =>
+  cascaronHtml({
+    usuario,
+    rutaActual: verProductos ? '/productos' : '/inventario',
+    buscador: { etiqueta: 'Buscar producto', placeholder: 'Buscar producto', maxlength: 100 },
+    contenido: `
+  <div class="cabecera-pagina">
+    <h1>${verProductos ? 'Productos' : 'Inventario'}</h1>
+    <p>${verProductos ? 'Catálogo visual de productos' : 'Catálogo y existencias'}</p>
   </div>
-`;
+
+  <section class="tarjeta seccion" aria-labelledby="t-inventario">
+    <div class="seccion-cabecera">
+      <h2 id="t-inventario">${verProductos ? 'Catálogo de productos' : 'Productos'}</h2>
+      <button class="btn btn-acento btn-pequeno" type="button" id="btn-nuevo">${icono('i-mas', 'icono-sm')}Nuevo producto</button>
+    </div>
+
+    <div class="herramientas">
+      <div class="campo">
+        <label for="filtro-categoria">Categoría</label>
+        <select id="filtro-categoria"><option value="">Todas las categorías</option></select>
+      </div>
+    </div>
+
+    <div id="aviso" aria-live="polite"></div>
+    <div id="listado"></div>
+
+    <div id="paginacion"></div>
+  </section>
+`,
+  });
 
 // ---------- Listado ----------
 
@@ -440,7 +407,7 @@ export function mostrarInventario(contenedor, usuario, verProductos = false) {
   };
   raiz.innerHTML = plantilla(usuario, verProductos);
 
-  $('#btn-salir').addEventListener('click', cerrarSesion);
+  activarCascaron(raiz); // T33: cerrar sesión y menú de la cuenta
   $('#btn-nuevo').addEventListener('click', () => abrirFormularioProducto(null));
 
   // Búsqueda en tiempo real: se espera a que el usuario deje de escribir.

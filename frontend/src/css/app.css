@@ -57,6 +57,28 @@
 .app-nav a[aria-current="page"] { background: var(--color-lateral-activo); }
 .app-nav a[aria-current="page"] .icono { color: var(--color-acento); }
 
+/* T33: grupos del menú (General, Inventario, Administración…).
+   En celular y tablet todo va en una fila y los títulos se ocultan;
+   desde 1024 px cada grupo muestra su título. */
+.app-nav-grupo { display: contents; }
+.app-nav-grupo > ul { display: contents; margin: 0; padding: 0; list-style: none; }
+.app-nav-titulo { display: none; }
+
+/* T33: Dashboard */
+.dashboard-columnas { display: grid; gap: var(--espacio-4); align-items: start; }
+.dashboard-columnas > * { min-width: 0; }
+/* Los espacios que todavía no llena ninguna tarea no ocupan lugar. */
+.dashboard-espacio:empty { display: none; }
+.dashboard-columnas:not(:has(> :not(:empty))) { display: none; }
+.dashboard-accesos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .app-salir { order: 2; margin-left: auto; background: transparent; border: 0; font: inherit; font-weight: 600; cursor: pointer; }
 
 .app-lateral :focus-visible {
@@ -335,6 +357,19 @@
   .app-lateral > nav { order: 0; flex-basis: auto; overflow: visible; }
   .app-salir { order: 0; }
   .app-nav { flex-direction: column; }
+  .app-nav-grupo { display: flex; flex-direction: column; gap: var(--espacio-1); }
+  .app-nav-grupo + .app-nav-grupo { margin-top: var(--espacio-3); }
+  .app-nav-grupo > ul { display: flex; flex-direction: column; gap: var(--espacio-1); }
+  .app-nav-titulo {
+    display: block;
+    padding: 0 0.75rem;
+    font-size: var(--texto-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-lateral-suave);
+  }
+  .dashboard-columnas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .app-nav a { font-size: var(--texto-base); }
 
   .app-salir {

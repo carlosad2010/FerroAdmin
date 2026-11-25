@@ -65,7 +65,7 @@ export function activarLogin() {
     bloquear(form, true);
     try {
       await api('/auth/login', { metodo: 'POST', cuerpo: { email, password, ...desafio } });
-      location.hash = '#/inventario';
+      location.hash = '#/dashboard'; // T33: después del login se entra al Dashboard
     } catch (error) {
       mostrarErrorGeneral(error instanceof ErrorApi ? error.message : 'No se pudo iniciar sesión.');
       captcha.renovar(); // cada reto sirve una sola vez: tras un fallo se pide otro
