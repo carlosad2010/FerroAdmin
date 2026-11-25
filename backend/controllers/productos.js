@@ -15,6 +15,7 @@ const PRECIO_MAX = 9999999999.99; // Límite de NUMERIC(12,2)
 const ORDENES = ['nombre', 'precio', 'stock', 'creadoEn'];
 const DIRECCIONES = ['asc', 'desc'];
 const TARIFAS_IVA = [0, 5, 19]; // §5.2 (T39)
+const ESTADOS_STOCK = ['disponible', 'bajo', 'agotado']; // §5.5 (T32)
 
 const errorValidacion = (detalles) =>
   new ErrorApi(400, 'VALIDACION', 'Hay campos con errores', detalles);
@@ -225,7 +226,7 @@ const leerCantidad = (req) => {
 
 // Valida los parámetros de consulta de GET /api/productos y aplica los valores por defecto.
 const leerFiltros = (req) => {
-  const { buscar, categoriaId, proveedorId, incluirInactivos, pagina, limite, orden, direccion } =
+  const { buscar, categoriaId, estado, proveedorId, incluirInactivos, pagina, limite, orden, direccion } =
     req.query;
   const detalles = [];
   const filtros = { pagina: 1, limite: 20, orden: 'nombre', direccion: 'asc' };
@@ -242,6 +243,15 @@ const leerFiltros = (req) => {
     filtros.categoriaId = enteroPositivo(categoriaId);
     if (filtros.categoriaId === null) {
       detalles.push({ campo: 'categoriaId', mensaje: 'Debe ser un número entero positivo' });
+    }
+  }
+
+  // T32: filtro por estado del stock (agotado = 0, bajo = 1 a 5, disponible = 6 o más).
+  if (estado !== undefined) {
+    if (!ESTADOS_STOCK.includes(estado)) {
+      detalles.push({ campo: 'estado', mensaje: `Debe ser uno de: ${ESTADOS_STOCK.join(', ')}` });
+    } else {
+      filtros.estado = estado;
     }
   }
 

@@ -950,3 +950,47 @@ describe('T39: IVA, proveedor habitual, inactivos y movimientos', () => {
     assert.equal(r.json.error.mensaje, 'El archivo debe ser JPEG, PNG o WebP');
   });
 });
+
+// ---------- T32: filtro por estado del stock ----------
+
+describe('T32: GET /api/productos?estado=', () => {
+  test('cada estado trae solo los productos de su rango de stock', async () => {
+    const marca = nombreUnico('estado');
+    await crear({ nombre: `${marca} agotado`, stock: 0 });
+    await crear({ nombre: `${marca} bajo 1`, stock: 1 });
+    await crear({ nombre: `${marca} bajo 5`, stock: 5 });
+    await crear({ nombre: `${marca} disponible`, stock: 6 });
+    const filtro = `buscar=${encodeURIComponent(marca)}`;
+
+    const nombres = async (estado) =>
+      (await pedir('GET', `?${filtro}&estado=${estado}`)).json.data.map((p) => p.nombre);
+
+    assert.deepEqual(await nombres('agotado'), [`${marca} agotado`]);
+    assert.deepEqual(await nombres('bajo'), [`${marca} bajo 1`, `${marca} bajo 5`]);
+    assert.deepEqual(await nombres('disponible'), [`${marca} disponible`]);
+  });
+
+  test('el estado se combina con orden y límite (panel "Stock bajo")', async () => {
+    const marca = nombreUnico('panel');
+    await crear({ nombre: `${marca} A`, stock: 4 });
+    await crear({ nombre: `${marca} B`, stock: 2 });
+    await crear({ nombre: `${marca} C`, stock: 9 });
+
+    const r = await pedir('GET', `?buscar=${encodeURIComponent(marca)}&estado=bajo&orden=stock&limite=4`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json.data.map((p) => p.stock), [2, 4]);
+    assert.ok(r.json.data.every((p) => p.estado === 'bajo'));
+    assert.equal(r.json.meta.total, 2);
+  });
+
+  test('un estado que no existe responde 400 en el campo estado', async () => {
+    const r = await pedir('GET', '?estado=critico');
+    esError(r, 400, 'VALIDACION');
+    assert.deepEqual(camposConError(r), ['estado']);
+  });
+
+  test('estado con texto de SQL se rechaza: solo valen los de la lista', async () => {
+    const r = await pedir('GET', `?estado=${encodeURIComponent("bajo' OR 1=1 --")}`);
+    esError(r, 400, 'VALIDACION');
+  });
+});

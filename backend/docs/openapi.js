@@ -191,6 +191,12 @@ export const openapi = {
             schema: { type: 'integer', minimum: 1 },
           },
           {
+            name: 'estado',
+            in: 'query',
+            description: 'Estado del stock (T32): agotado = 0 unidades, bajo = 1 a 5, disponible = 6 o más',
+            schema: { type: 'string', enum: ['disponible', 'bajo', 'agotado'] },
+          },
+          {
             name: 'proveedorId',
             in: 'query',
             description: 'Solo productos cuyo proveedor habitual es ese (T39)',

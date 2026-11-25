@@ -47,6 +47,14 @@ const COLUMNAS_ORDEN = {
   creadoEn: 'p.creado_en',
 };
 
+// T32: condición SQL de cada estado, la misma regla que estadoDelStock y el correo de stock bajo.
+// Lista fija: el texto sale de aquí, nunca del usuario.
+const CONDICION_ESTADO = {
+  agotado: 'p.stock = 0',
+  bajo: 'p.stock BETWEEN 1 AND 5',
+  disponible: 'p.stock >= 6',
+};
+
 // Regla oficial del estado del stock (§5.1 y §11.3).
 const estadoDelStock = (stock) => {
   if (stock === 0) return 'agotado';
@@ -143,6 +151,7 @@ const comprobarProveedorActivo = async (cliente, proveedorId) => {
 export const listarProductos = async ({
   buscar,
   categoriaId,
+  estado,
   proveedorId,
   incluirInactivos = false,
   pagina,
@@ -164,6 +173,9 @@ export const listarProductos = async ({
   if (categoriaId !== undefined) {
     valores.push(categoriaId);
     condiciones.push(`p.categoria_id = $${valores.length}`);
+  }
+  if (estado !== undefined) {
+    condiciones.push(CONDICION_ESTADO[estado]);
   }
   if (proveedorId !== undefined) {
     valores.push(proveedorId);
