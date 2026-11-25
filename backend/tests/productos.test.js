@@ -22,7 +22,11 @@ import productosRoutes from '../routes/productos.js';
 process.env.JWT_SECRET ||= 'secreto-solo-para-pruebas';
 
 const PREFIJO = 'T15 prueba';
-const CAMPOS_PRODUCTO = ['id', 'nombre', 'imagenUrl', 'categoria', 'precio', 'stock', 'creadoEn', 'actualizadoEn'];
+// Orden del objeto Producto del contrato v2 (§5.1, T39).
+const CAMPOS_PRODUCTO = [
+  'id', 'nombre', 'categoria', 'precio', 'tarifaIva', 'stock', 'estado',
+  'proveedor', 'activo', 'imagenUrl', 'creadoEn', 'actualizadoEn',
+];
 
 let servidor;
 let base;
@@ -96,6 +100,12 @@ before(async () => {
 });
 
 after(async () => {
+  // T39: el ajuste de stock deja movimientos y actividad; se borran antes que los productos.
+  await pool.query(
+    'DELETE FROM movimientos_inventario WHERE producto_id IN (SELECT id FROM productos WHERE nombre LIKE $1)',
+    [`${PREFIJO}%`]
+  );
+  await pool.query('DELETE FROM actividad WHERE descripcion LIKE $1', [`%${PREFIJO}%`]);
   await pool.query('DELETE FROM productos WHERE nombre LIKE $1', [`${PREFIJO}%`]);
   await new Promise((listo) => servidor.close(listo));
   await pool.end();
@@ -399,15 +409,30 @@ describe('imagen del producto', () => {
     });
   }
 
-  test('PUT no cambia la imagen: conserva la imagenUrl que tenía', async () => {
+  // T39: el PUT ya puede cambiar o quitar la imagen (§5.5).
+  test('PUT sin imagenUrl conserva la imagen; con imagenUrl la cambia; con null la quita', async () => {
     const imagenUrl = 'https://ejemplo.com/fotos/taladro.png';
     const creado = await crear({ imagenUrl });
-    const r = await pedir('PUT', `/${creado.id}`, {
-      cuerpo: { nombre: nombreUnico('editado'), categoriaId, precio: 2, stock: 2, imagenUrl: 'https://otra.com/x.png' },
-    });
+    const campos = { nombre: creado.nombre, categoriaId, precio: 1000, stock: 10 };
 
-    assert.equal(r.status, 200);
-    assert.equal(r.json.data.imagenUrl, imagenUrl);
+    const conserva = await pedir('PUT', `/${creado.id}`, { cuerpo: campos });
+    assert.equal(conserva.json.data.imagenUrl, imagenUrl);
+
+    const cambia = await pedir('PUT', `/${creado.id}`, { cuerpo: { ...campos, imagenUrl: 'https://otra.com/x.png' } });
+    assert.equal(cambia.status, 200);
+    assert.equal(cambia.json.data.imagenUrl, 'https://otra.com/x.png');
+
+    const quita = await pedir('PUT', `/${creado.id}`, { cuerpo: { ...campos, imagenUrl: null } });
+    assert.equal(quita.json.data.imagenUrl, null);
+  });
+
+  test('PUT con una imagenUrl inválida responde 400', async () => {
+    const creado = await crear();
+    const r = await pedir('PUT', `/${creado.id}`, {
+      cuerpo: { nombre: creado.nombre, categoriaId, precio: 1000, stock: 10, imagenUrl: 'ftp://x.com/a.png' },
+    });
+    esError(r, 400, 'VALIDACION');
+    assert.deepEqual(camposConError(r), ['imagenUrl']);
   });
 
   test('un archivo que no es JPEG, PNG ni WebP responde 400', async () => {
@@ -628,5 +653,300 @@ describe('consultas SQL parametrizadas', () => {
   test('después de los intentos, la tabla productos sigue existiendo', async () => {
     const r = await pedir('GET');
     assert.equal(r.status, 200);
+  });
+});
+
+// ---------- T39: IVA, proveedor, estado, activo, permisos finos, movimientos ----------
+
+describe('T39: IVA, proveedor habitual, inactivos y movimientos', () => {
+  let cookieEmpleado;
+  let empleadoId;
+  let proveedorActivo;
+  let proveedorInactivo;
+
+  // Un documento distinto en cada ejecución, para no chocar con el índice único.
+  const documento = () => String(Date.now()).slice(-9) + String(++contador);
+
+  before(async () => {
+    const empleado = await pool.query(
+      `INSERT INTO usuarios (nombre, email, password_hash, rol, es_empleado, activo)
+       VALUES ($1, $2, 'hash-de-prueba', 'empleado', true, true)
+       RETURNING id`,
+      [`${PREFIJO} empleado`, `t39.empleado.${Date.now()}@ejemplo.com`]
+    );
+    empleadoId = empleado.rows[0].id;
+    cookieEmpleado = `ferro_token=${jwt.sign({ sub: empleadoId }, process.env.JWT_SECRET, { expiresIn: '5m' })}`;
+
+    const crearProveedor = async (razonSocial, activo) => {
+      const r = await pool.query(
+        `INSERT INTO proveedores (tipo_persona, tipo_documento, numero_documento, digito_verificacion,
+                                  razon_social, correo, activo)
+         VALUES ('empresa', 'NIT', $1, '7', $2, 'ventas@proveedor-prueba.com', $3)
+         RETURNING id`,
+        [documento(), razonSocial, activo]
+      );
+      return { id: r.rows[0].id, nombre: razonSocial };
+    };
+    proveedorActivo = await crearProveedor(`${PREFIJO} Distribuidora Andina`, true);
+    proveedorInactivo = await crearProveedor(`${PREFIJO} Proveedor viejo`, false);
+  });
+
+  after(async () => {
+    // Primero se sueltan los productos de prueba de los proveedores (la FK es RESTRICT).
+    await pool.query('UPDATE productos SET proveedor_id = NULL WHERE nombre LIKE $1', [`${PREFIJO}%`]);
+    await pool.query('DELETE FROM proveedores WHERE id = ANY($1)', [[proveedorActivo.id, proveedorInactivo.id]]);
+    await pool.query('DELETE FROM actividad WHERE usuario_id = $1', [empleadoId]);
+    await pool.query('UPDATE movimientos_inventario SET usuario_id = NULL WHERE usuario_id = $1', [empleadoId]);
+    await pool.query('DELETE FROM usuarios WHERE id = $1', [empleadoId]);
+  });
+
+  const comoEmpleado = (metodo, ruta, opciones = {}) =>
+    pedir(metodo, ruta, { ...opciones, sesion: cookieEmpleado });
+
+  const camposDe = (p, extra = {}) => ({
+    nombre: p.nombre,
+    categoriaId: p.categoria.id,
+    precio: p.precio,
+    stock: p.stock,
+    ...extra,
+  });
+
+  const ultimaActividad = async (texto) => {
+    const r = await pool.query(
+      'SELECT tipo, usuario_id FROM actividad WHERE descripcion LIKE $1 ORDER BY id DESC LIMIT 1',
+      [`%${texto}%`]
+    );
+    return r.rows[0];
+  };
+
+  // --- objeto Producto ---
+
+  test('sin tarifaIva ni proveedor: IVA 19 %, sin proveedor y activo', async () => {
+    const creado = await crear();
+    assert.equal(creado.tarifaIva, 19);
+    assert.equal(creado.proveedor, null);
+    assert.equal(creado.activo, true);
+  });
+
+  test('estado según el stock: 0 agotado, 1 a 5 bajo, 6 o más disponible', async () => {
+    assert.equal((await crear({ stock: 0 })).estado, 'agotado');
+    assert.equal((await crear({ stock: 5 })).estado, 'bajo');
+    assert.equal((await crear({ stock: 6 })).estado, 'disponible');
+  });
+
+  test('acepta tarifaIva 0, 5 y 19', async () => {
+    for (const tarifaIva of [0, 5, 19]) {
+      assert.equal((await crear({ tarifaIva })).tarifaIva, tarifaIva);
+    }
+  });
+
+  for (const tarifaIva of [7, '19', 19.5, null]) {
+    test(`tarifaIva ${JSON.stringify(tarifaIva)} responde 400 en el campo tarifaIva`, async () => {
+      const r = await pedir('POST', '', {
+        cuerpo: { nombre: nombreUnico(), categoriaId, precio: 1000, stock: 1, tarifaIva },
+      });
+      esError(r, 400, 'VALIDACION');
+      assert.deepEqual(camposConError(r), ['tarifaIva']);
+    });
+  }
+
+  test('crear con un proveedor activo lo devuelve con id y nombre', async () => {
+    const creado = await crear({ proveedorId: proveedorActivo.id });
+    assert.deepEqual(creado.proveedor, proveedorActivo);
+  });
+
+  test('un proveedor que no existe o está inactivo responde 400 en proveedorId', async () => {
+    for (const proveedorId of [2147483647, proveedorInactivo.id]) {
+      const r = await pedir('POST', '', {
+        cuerpo: { nombre: nombreUnico(), categoriaId, precio: 1, stock: 1, proveedorId },
+      });
+      esError(r, 400, 'VALIDACION');
+      assert.deepEqual(camposConError(r), ['proveedorId']);
+    }
+  });
+
+  test('proveedorId que no es entero responde 400', async () => {
+    const r = await pedir('POST', '', {
+      cuerpo: { nombre: nombreUnico(), categoriaId, precio: 1, stock: 1, proveedorId: 'tres' },
+    });
+    esError(r, 400, 'VALIDACION');
+    assert.deepEqual(camposConError(r), ['proveedorId']);
+  });
+
+  // --- GET con proveedorId e incluirInactivos ---
+
+  test('GET ?proveedorId= trae solo los productos de ese proveedor', async () => {
+    const delProveedor = await crear({ proveedorId: proveedorActivo.id });
+    await crear();
+    const r = await pedir('GET', `?proveedorId=${proveedorActivo.id}&limite=100`);
+
+    assert.equal(r.status, 200);
+    assert.ok(r.json.data.some((p) => p.id === delProveedor.id));
+    assert.ok(r.json.data.every((p) => p.proveedor?.id === proveedorActivo.id));
+  });
+
+  test('GET con proveedorId o incluirInactivos inválidos responde 400', async () => {
+    const r = await pedir('GET', '?proveedorId=abc&incluirInactivos=si');
+    esError(r, 400, 'VALIDACION');
+    assert.deepEqual(camposConError(r), ['proveedorId', 'incluirInactivos']);
+  });
+
+  test('los inactivos no salen en la lista; el administrador los ve con incluirInactivos=true', async () => {
+    const creado = await crear();
+    const r = await pedir('PUT', `/${creado.id}`, { cuerpo: camposDe(creado, { activo: false }) });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.data.activo, false);
+
+    const filtro = `?buscar=${encodeURIComponent(creado.nombre)}`;
+    assert.equal((await pedir('GET', filtro)).json.data.length, 0);
+    assert.equal((await pedir('GET', `${filtro}&incluirInactivos=true`)).json.data.length, 1);
+    // Para un Empleado, incluirInactivos se ignora.
+    assert.equal((await comoEmpleado('GET', `${filtro}&incluirInactivos=true`)).json.data.length, 0);
+
+    // Se puede reactivar.
+    const reactivado = await pedir('PUT', `/${creado.id}`, { cuerpo: camposDe(creado, { activo: true }) });
+    assert.equal(reactivado.json.data.activo, true);
+  });
+
+  test('activo que no es booleano responde 400', async () => {
+    const creado = await crear();
+    const r = await pedir('PUT', `/${creado.id}`, { cuerpo: camposDe(creado, { activo: 'no' }) });
+    esError(r, 400, 'VALIDACION');
+    assert.deepEqual(camposConError(r), ['activo']);
+  });
+
+  // --- PUT: lo opcional se conserva ---
+
+  test('PUT sin tarifaIva ni proveedorId los conserva; proveedorId null quita el proveedor', async () => {
+    const creado = await crear({ tarifaIva: 5, proveedorId: proveedorActivo.id });
+
+    const conserva = await pedir('PUT', `/${creado.id}`, { cuerpo: camposDe(creado, { stock: 4 }) });
+    assert.equal(conserva.json.data.tarifaIva, 5);
+    assert.deepEqual(conserva.json.data.proveedor, proveedorActivo);
+
+    const quita = await pedir('PUT', `/${creado.id}`, { cuerpo: camposDe(creado, { proveedorId: null }) });
+    assert.equal(quita.json.data.proveedor, null);
+  });
+
+  // --- permisos finos del Empleado ---
+
+  test('un Empleado puede editar el producto sin cambiar precio ni IVA', async () => {
+    const creado = await crear({ tarifaIva: 19 });
+    const nombre = nombreUnico('editado por empleado');
+    const r = await comoEmpleado('PUT', `/${creado.id}`, {
+      cuerpo: camposDe(creado, { nombre, tarifaIva: 19, stock: 3 }),
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.data.nombre, nombre);
+    assert.equal(r.json.data.stock, 3);
+  });
+
+  test('un Empleado que cambia el precio o la tarifa de IVA recibe 403 y nada cambia', async () => {
+    const creado = await crear({ precio: 1000, tarifaIva: 19 });
+
+    const precio = await comoEmpleado('PUT', `/${creado.id}`, { cuerpo: camposDe(creado, { precio: 2000 }) });
+    esError(precio, 403, 'SIN_PERMISO');
+
+    const iva = await comoEmpleado('PUT', `/${creado.id}`, { cuerpo: camposDe(creado, { tarifaIva: 5 }) });
+    esError(iva, 403, 'SIN_PERMISO');
+
+    const despues = await pedir('GET', `/${creado.id}`);
+    assert.equal(despues.json.data.precio, 1000);
+    assert.equal(despues.json.data.tarifaIva, 19);
+  });
+
+  test('un Empleado no puede inactivar ni eliminar productos', async () => {
+    const creado = await crear();
+    esError(await comoEmpleado('PUT', `/${creado.id}`, { cuerpo: camposDe(creado, { activo: false }) }), 403, 'SIN_PERMISO');
+    esError(await comoEmpleado('DELETE', `/${creado.id}`), 403, 'SIN_PERMISO');
+  });
+
+  // --- movimientos y actividad ---
+
+  test('PATCH stock registra un movimiento AJUSTE con quién y cuánto', async () => {
+    const creado = await crear({ stock: 10 });
+    const r = await comoEmpleado('PATCH', `/${creado.id}/stock`, { cuerpo: { cantidad: -4 } });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.data.stock, 6);
+
+    const movimientos = await pool.query(
+      'SELECT tipo_movimiento, cantidad, usuario_id FROM movimientos_inventario WHERE producto_id = $1',
+      [creado.id]
+    );
+    assert.deepEqual(movimientos.rows, [{ tipo_movimiento: 'AJUSTE', cantidad: -4, usuario_id: empleadoId }]);
+
+    const actividad = await ultimaActividad(creado.nombre);
+    assert.equal(actividad.tipo, 'stock_ajustado');
+    assert.equal(actividad.usuario_id, empleadoId);
+  });
+
+  test('un ajuste rechazado (409) no deja movimiento', async () => {
+    const creado = await crear({ stock: 1 });
+    esError(await pedir('PATCH', `/${creado.id}/stock`, { cuerpo: { cantidad: -2 } }), 409, 'STOCK_INSUFICIENTE');
+    const movimientos = await pool.query('SELECT 1 FROM movimientos_inventario WHERE producto_id = $1', [creado.id]);
+    assert.equal(movimientos.rows.length, 0);
+  });
+
+  test('crear y editar quedan en la actividad', async () => {
+    const creado = await crear();
+    assert.equal((await ultimaActividad(creado.nombre)).tipo, 'producto_creado');
+
+    await pedir('PUT', `/${creado.id}`, { cuerpo: camposDe(creado, { stock: 2 }) });
+    assert.equal((await ultimaActividad(creado.nombre)).tipo, 'producto_editado');
+  });
+
+  // --- DELETE con historia ---
+
+  test('DELETE de un producto con historia lo inactiva y responde 200', async () => {
+    const creado = await crear({ stock: 5 });
+    await pedir('PATCH', `/${creado.id}/stock`, { cuerpo: { cantidad: 1 } }); // deja un movimiento
+
+    const r = await pedir('DELETE', `/${creado.id}`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(Object.keys(r.json.data), CAMPOS_PRODUCTO);
+    assert.equal(r.json.data.activo, false);
+    assert.equal((await ultimaActividad(creado.nombre)).tipo, 'producto_inactivado');
+
+    // Sigue existiendo (se puede consultar), pero ya no sale en la lista.
+    assert.equal((await pedir('GET', `/${creado.id}`)).status, 200);
+    assert.equal((await pedir('GET', `?buscar=${encodeURIComponent(creado.nombre)}`)).json.data.length, 0);
+
+    // Repetir el DELETE no falla: sigue inactivo.
+    const otraVez = await pedir('DELETE', `/${creado.id}`);
+    assert.equal(otraVez.status, 200);
+    assert.equal(otraVez.json.data.activo, false);
+  });
+
+  // --- multipart: los campos nuevos también se validan ---
+
+  test('con archivo, tarifaIva y proveedorId del formulario también se validan', async () => {
+    const formulario = new FormData();
+    formulario.set('nombre', nombreUnico('archivo T39'));
+    formulario.set('categoriaId', String(categoriaId));
+    formulario.set('precio', '1000');
+    formulario.set('stock', '1');
+    formulario.set('tarifaIva', '7');
+    formulario.set('proveedorId', 'abc');
+    formulario.set('imagen', new Blob(['x'], { type: 'image/png' }), 'imagen.png');
+
+    const respuesta = await fetch(base, { method: 'POST', headers: { Cookie: cookie }, body: formulario });
+    const r = { status: respuesta.status, json: await respuesta.json() };
+    esError(r, 400, 'VALIDACION');
+    assert.deepEqual(camposConError(r), ['tarifaIva', 'proveedorId']);
+  });
+
+  test('el PUT acepta un archivo y rechaza los que no son imagen', async () => {
+    const creado = await crear();
+    const formulario = new FormData();
+    formulario.set('nombre', creado.nombre);
+    formulario.set('categoriaId', String(categoriaId));
+    formulario.set('precio', '1000');
+    formulario.set('stock', '10');
+    formulario.set('imagen', new Blob(['hola'], { type: 'text/plain' }), 'nota.txt');
+
+    const respuesta = await fetch(`${base}/${creado.id}`, { method: 'PUT', headers: { Cookie: cookie }, body: formulario });
+    const r = { status: respuesta.status, json: await respuesta.json() };
+    esError(r, 400, 'VALIDACION');
+    assert.equal(r.json.error.mensaje, 'El archivo debe ser JPEG, PNG o WebP');
   });
 });

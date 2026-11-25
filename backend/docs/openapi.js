@@ -41,10 +41,14 @@ const validacion = (detalles) => cuerpoError('VALIDACION', 'Hay campos con error
 const martillo = {
   id: 1,
   nombre: 'Martillo de uña 16 oz',
-  imagenUrl: '/productos/Martillo.png',
   categoria: { id: 1, nombre: 'Herramientas manuales' },
   precio: 28500,
+  tarifaIva: 19,
   stock: 12,
+  estado: 'disponible',
+  proveedor: { id: 3, nombre: 'Distribuidora Andina S.A.S.' },
+  activo: true,
+  imagenUrl: '/productos/Martillo.png',
   creadoEn: '2026-11-16T00:22:01.429Z',
   actualizadoEn: '2026-11-16T00:22:01.429Z',
 };
@@ -52,10 +56,14 @@ const martillo = {
 const serrucho = {
   id: 7,
   nombre: 'Serrucho 20 pulgadas',
-  imagenUrl: 'https://ejemplo.com/fotos/serrucho.png',
   categoria: { id: 1, nombre: 'Herramientas manuales' },
   precio: 32000,
+  tarifaIva: 19,
   stock: 8,
+  estado: 'disponible',
+  proveedor: null,
+  activo: true,
+  imagenUrl: 'https://ejemplo.com/fotos/serrucho.png',
   creadoEn: '2026-11-16T00:22:12.901Z',
   actualizadoEn: '2026-11-16T00:22:12.901Z',
 };
@@ -166,7 +174,7 @@ export const openapi = {
         tags: ['Productos'],
         summary: 'Listar, buscar, filtrar, ordenar y paginar',
         description:
-          'Requiere `productos:ver`. Todos los parámetros son opcionales. Si no hay resultados responde 200 con `data: []` (no es un 404). `meta.total` cuenta todos los productos que cumplen los filtros, no solo los de la página.',
+          'Requiere `productos:ver`. Todos los parámetros son opcionales. Por defecto los productos inactivos no salen. Si no hay resultados responde 200 con `data: []` (no es un 404). `meta.total` cuenta todos los productos que cumplen los filtros, no solo los de la página.',
         security: conSesion,
         parameters: [
           {
@@ -181,6 +189,19 @@ export const openapi = {
             in: 'query',
             description: 'Solo productos de esa categoría',
             schema: { type: 'integer', minimum: 1 },
+          },
+          {
+            name: 'proveedorId',
+            in: 'query',
+            description: 'Solo productos cuyo proveedor habitual es ese (T39)',
+            schema: { type: 'integer', minimum: 1 },
+          },
+          {
+            name: 'incluirInactivos',
+            in: 'query',
+            description:
+              'Incluir los productos inactivos (T39). Solo lo respetan los administradores; para los demás se ignora',
+            schema: { type: 'boolean', default: false },
           },
           {
             name: 'pagina',
@@ -226,7 +247,7 @@ export const openapi = {
         tags: ['Productos'],
         summary: 'Crear un producto',
         description: [
-          'Los 4 campos son obligatorios. `id`, `creadoEn` y `actualizadoEn` se ignoran si vienen en el cuerpo.',
+          'Los 4 campos son obligatorios. `tarifaIva` (0, 5 o 19; por defecto 19) y `proveedorId` (un proveedor activo; por defecto sin proveedor) son opcionales. `id`, `creadoEn` y `actualizadoEn` se ignoran si vienen en el cuerpo.',
           '',
           'La imagen es opcional y se puede enviar de dos formas, nunca las dos a la vez:',
           '',
@@ -307,16 +328,36 @@ export const openapi = {
         tags: ['Productos'],
         summary: 'Actualizar un producto (reemplazo completo)',
         description:
-          'Requiere `productos:editar`. Reemplaza los 4 campos: si falta alguno responde 400. Un empleado puede editarlo sin cambiar el precio; cambiarlo requiere `productos:precio`. `creadoEn` no cambia y `actualizadoEn` se renueva. Guardar un producto con su mismo nombre no es conflicto. No cambia la imagen: `imagenUrl` se ignora y el producto conserva la que tenía.',
+          [
+            'Requiere `productos:editar`. Reemplaza nombre, categoría, precio y stock: si falta alguno responde 400. `creadoEn` no cambia y `actualizadoEn` se renueva. Guardar un producto con su mismo nombre no es conflicto.',
+            '',
+            'Opcionales (si no vienen, se conservan):',
+            '',
+            '- `tarifaIva`: 0, 5 o 19.',
+            '- `proveedorId`: un proveedor activo, o `null` para quitarlo.',
+            '- `activo`: `false` inactiva y `true` reactiva. Cambiarlo requiere `productos:eliminar`.',
+            '- Imagen (T39): un archivo `imagen` (`multipart/form-data`) o `imagenUrl` la reemplazan; `imagenUrl: null` la quita. Si la anterior estaba en Supabase Storage, se borra.',
+            '',
+            '**Permisos finos:** un Empleado puede editar, pero si el `precio` o la `tarifaIva` son distintos de los actuales responde 403 (se exige `productos:precio`). Mandar los mismos valores no es un cambio.',
+          ].join('\n'),
         security: conSesion,
         parameters: [parametroId],
         requestBody: {
           required: true,
           content: {
             'application/json': {
-              schema: ref('ProductoEntrada'),
-              example: { nombre: 'Serrucho 22 pulgadas', categoriaId: 1, precio: 35000.5, stock: 10 },
+              schema: ref('ProductoEditar'),
+              example: {
+                nombre: 'Serrucho 22 pulgadas',
+                categoriaId: 1,
+                precio: 35000.5,
+                tarifaIva: 19,
+                stock: 10,
+                proveedorId: null,
+                imagenUrl: null,
+              },
             },
+            'multipart/form-data': { schema: ref('ProductoEditarConArchivo') },
           },
         },
         responses: {
@@ -326,6 +367,7 @@ export const openapi = {
               nombre: 'Serrucho 22 pulgadas',
               precio: 35000.5,
               stock: 10,
+              imagenUrl: null,
               actualizadoEn: '2026-11-16T00:22:14.145Z',
             },
           }),
@@ -336,20 +378,34 @@ export const openapi = {
               { campo: 'stock', mensaje: 'El stock es obligatorio' },
             ]),
             'Id inválido': idInvalido,
+            'Proveedor inactivo': validacion([{ campo: 'proveedorId', mensaje: 'El proveedor está inactivo' }]),
           }),
           401: noAutenticado,
-          403: sinPermiso,
+          403: error('El rol no tiene el permiso, o un Empleado intenta cambiar precio, IVA o el estado activo', {
+            'Cambiar el precio o el IVA': cuerpoError(
+              'SIN_PERMISO',
+              'No tienes permiso para cambiar el precio o la tarifa de IVA del producto'
+            ),
+            'Inactivar o reactivar': cuerpoError(
+              'SIN_PERMISO',
+              'No tienes permiso para inactivar o reactivar el producto'
+            ),
+          }),
           404: productoNoEncontrado,
           409: nombreRepetido,
         },
       },
       delete: {
         tags: ['Productos'],
-        summary: 'Eliminar un producto',
-        description: 'Requiere `productos:eliminar`.',
+        summary: 'Eliminar o inactivar un producto',
+        description:
+          'Requiere `productos:eliminar` (solo administradores). Si el producto no tiene historia, se elimina (204). Si tiene historia (ventas, pedidos, ingresos, movimientos de inventario o descuentos), no se borra: se inactiva y responde 200 con el producto. Repetirlo sobre un producto ya inactivo responde 200 igual.',
         security: conSesion,
         parameters: [parametroId],
         responses: {
+          200: json('Tenía historia: quedó inactivo', ref('RespuestaProducto'), {
+            data: { ...martillo, activo: false },
+          }),
           204: { description: 'Eliminado. La respuesta no lleva cuerpo.' },
           400: error('El id no es un entero positivo', { 'Id inválido': idInvalido }),
           401: noAutenticado,
@@ -1094,19 +1150,32 @@ export const openapi = {
         properties: {
           id: { type: 'integer', example: 1 },
           nombre: { type: 'string', example: 'Martillo de uña 16 oz' },
+          categoria: {
+            allOf: [ref('Categoria')],
+            nullable: true,
+            description: 'Puede ser null si la categoría fue eliminada de la base de datos',
+          },
+          precio: { type: 'number', description: 'Sin IVA. Número, no texto. Hasta 2 decimales', example: 28500 },
+          tarifaIva: { type: 'integer', enum: [0, 5, 19], description: 'Tarifa de IVA en porcentaje', example: 19 },
+          stock: { type: 'integer', minimum: 0, example: 12 },
+          estado: {
+            type: 'string',
+            enum: ['disponible', 'bajo', 'agotado'],
+            description: 'Calculado con el stock: 0 agotado, 1 a 5 bajo, 6 o más disponible',
+          },
+          proveedor: {
+            type: 'object',
+            nullable: true,
+            description: 'Proveedor habitual, o null si no tiene',
+            properties: { id: { type: 'integer' }, nombre: { type: 'string' } },
+          },
+          activo: { type: 'boolean', description: 'Los inactivos no salen en los listados ni en el POS' },
           imagenUrl: {
             type: 'string',
             nullable: true,
             description: 'Dirección de la imagen, o null si el producto no tiene',
             example: '/productos/Martillo.png',
           },
-          categoria: {
-            allOf: [ref('Categoria')],
-            nullable: true,
-            description: 'Puede ser null si la categoría fue eliminada de la base de datos',
-          },
-          precio: { type: 'number', description: 'Número, no texto. Hasta 2 decimales', example: 28500 },
-          stock: { type: 'integer', minimum: 0, example: 12 },
           creadoEn: { type: 'string', format: 'date-time' },
           actualizadoEn: { type: 'string', format: 'date-time' },
         },
@@ -1123,8 +1192,48 @@ export const openapi = {
             description: 'Se quitan los espacios sobrantes. Único sin distinguir mayúsculas',
           },
           categoriaId: { type: 'integer', minimum: 1, description: 'Debe existir en categorias' },
-          precio: { type: 'number', minimum: 0, description: 'Máximo 2 decimales' },
+          precio: { type: 'number', minimum: 0, description: 'Sin IVA. Máximo 2 decimales' },
+          tarifaIva: { type: 'integer', enum: [0, 5, 19], description: 'Opcional. Por defecto 19 al crear' },
           stock: { type: 'integer', minimum: 0 },
+          proveedorId: {
+            type: 'integer',
+            minimum: 1,
+            nullable: true,
+            description: 'Opcional. Debe ser un proveedor activo',
+          },
+        },
+      },
+
+      ProductoEditar: {
+        allOf: [
+          ref('ProductoEntrada'),
+          {
+            type: 'object',
+            properties: {
+              activo: { type: 'boolean', description: 'Opcional. Cambiarlo requiere productos:eliminar' },
+              imagenUrl: {
+                type: 'string',
+                nullable: true,
+                maxLength: 2048,
+                description: 'Opcional. Una URL http o https la reemplaza; null la quita; sin el campo se conserva',
+              },
+            },
+          },
+        ],
+      },
+
+      ProductoEditarConArchivo: {
+        type: 'object',
+        required: ['nombre', 'categoriaId', 'precio', 'stock', 'imagen'],
+        properties: {
+          nombre: { type: 'string', minLength: 2, maxLength: 120 },
+          categoriaId: { type: 'integer', minimum: 1 },
+          precio: { type: 'number', minimum: 0 },
+          tarifaIva: { type: 'integer', enum: [0, 5, 19] },
+          stock: { type: 'integer', minimum: 0 },
+          proveedorId: { type: 'string', description: 'Id del proveedor; vacío o "null" lo quita' },
+          activo: { type: 'boolean' },
+          imagen: { type: 'string', format: 'binary', description: 'JPEG, PNG o WebP de máximo 4 MB' },
         },
       },
 
@@ -1152,7 +1261,9 @@ export const openapi = {
           nombre: { type: 'string', minLength: 2, maxLength: 120 },
           categoriaId: { type: 'integer', minimum: 1 },
           precio: { type: 'number', minimum: 0 },
+          tarifaIva: { type: 'integer', enum: [0, 5, 19] },
           stock: { type: 'integer', minimum: 0 },
+          proveedorId: { type: 'integer', minimum: 1 },
           imagen: {
             type: 'string',
             format: 'binary',

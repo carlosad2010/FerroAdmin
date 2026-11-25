@@ -1,6 +1,10 @@
 import * as productosService from '../services/productos.js';
 import { ErrorApi } from '../services/productos.js';
-import { almacenarImagen, eliminarImagenAlmacenada } from '../services/imagenes.js';
+import {
+  almacenarImagen,
+  eliminarImagenAlmacenada,
+  rutaDeImagenAlmacenada,
+} from '../services/imagenes.js';
 
 // Controladores de productos (CONTRATO_API.md §5.5).
 // Leen req, validan la entrada (§5.2), llaman al servicio y responden con el
@@ -10,6 +14,7 @@ const ENTERO_MAX = 2147483647; // Límite de INT en PostgreSQL
 const PRECIO_MAX = 9999999999.99; // Límite de NUMERIC(12,2)
 const ORDENES = ['nombre', 'precio', 'stock', 'creadoEn'];
 const DIRECCIONES = ['asc', 'desc'];
+const TARIFAS_IVA = [0, 5, 19]; // §5.2 (T39)
 
 const errorValidacion = (detalles) =>
   new ErrorApi(400, 'VALIDACION', 'Hay campos con errores', detalles);
@@ -45,18 +50,44 @@ const leerId = (req) => {
 const esObjeto = (valor) =>
   valor !== null && typeof valor === 'object' && !Array.isArray(valor);
 
-// Valida los 4 campos de POST y PUT. Los campos que genera el servidor
-// (id, creadoEn, actualizadoEn) se ignoran si vienen en el cuerpo.
-const leerProducto = (req) => {
+// En multipart/form-data todo llega como texto: se convierte a número o booleano
+// para validar igual que en JSON. Un campo vacío ("") cuenta como no enviado,
+// salvo proveedorId, donde "" o "null" quitan el proveedor.
+const aNumero = (valor) => (valor === undefined || valor === '' ? undefined : Number(valor));
+const aBooleano = (valor) => {
+  if (valor === 'true') return true;
+  if (valor === 'false') return false;
+  return valor === undefined || valor === '' ? undefined : valor;
+};
+const aProveedor = (valor) => {
+  if (valor === undefined) return undefined;
+  if (valor === '' || valor === 'null') return null;
+  return Number(valor);
+};
+
+const cuerpoDe = (req) => {
   const entrada = esObjeto(req.body) ? req.body : {};
-  const cuerpo = req.file
-    ? {
-        ...entrada,
-        categoriaId: Number(entrada.categoriaId),
-        precio: Number(entrada.precio),
-        stock: Number(entrada.stock),
-      }
-    : entrada;
+  if (!req.file) return entrada;
+  return {
+    ...entrada,
+    categoriaId: Number(entrada.categoriaId),
+    precio: Number(entrada.precio),
+    stock: Number(entrada.stock),
+    tarifaIva: aNumero(entrada.tarifaIva),
+    proveedorId: aProveedor(entrada.proveedorId),
+    activo: aBooleano(entrada.activo),
+  };
+};
+
+/**
+ * Valida los campos de POST y PUT (§5.2). Los campos que genera el servidor
+ * (id, creadoEn, actualizadoEn) se ignoran si vienen en el cuerpo.
+ * Los opcionales (tarifaIva, proveedorId, activo) quedan undefined si no vienen:
+ * en el POST el servicio pone los valores por defecto y en el PUT se conservan.
+ * `activo` solo se acepta en el PUT.
+ */
+const leerProducto = (req, { esEdicion = false } = {}) => {
+  const cuerpo = cuerpoDe(req);
   const detalles = [];
 
   const nombre = typeof cuerpo.nombre === 'string' ? cuerpo.nombre.trim() : '';
@@ -68,7 +99,7 @@ const leerProducto = (req) => {
     detalles.push({ campo: 'nombre', mensaje: 'Debe tener entre 2 y 120 caracteres' });
   }
 
-  const { categoriaId, precio, stock } = cuerpo;
+  const { categoriaId, precio, stock, tarifaIva, proveedorId, activo } = cuerpo;
 
   if (categoriaId === undefined || categoriaId === null) {
     detalles.push({ campo: 'categoriaId', mensaje: 'La categoría es obligatoria' });
@@ -86,6 +117,11 @@ const leerProducto = (req) => {
     detalles.push({ campo: 'precio', mensaje: 'El precio es demasiado grande' });
   }
 
+  // T39: tarifa de IVA opcional, 0, 5 o 19.
+  if (tarifaIva !== undefined && !TARIFAS_IVA.includes(tarifaIva)) {
+    detalles.push({ campo: 'tarifaIva', mensaje: 'Debe ser 0, 5 o 19' });
+  }
+
   if (stock === undefined || stock === null) {
     detalles.push({ campo: 'stock', mensaje: 'El stock es obligatorio' });
   } else if (!Number.isInteger(stock) || stock < 0) {
@@ -94,8 +130,81 @@ const leerProducto = (req) => {
     detalles.push({ campo: 'stock', mensaje: 'El stock es demasiado grande' });
   }
 
+  // T39: proveedor habitual opcional; null lo quita.
+  if (
+    proveedorId !== undefined &&
+    proveedorId !== null &&
+    (!Number.isInteger(proveedorId) || proveedorId < 1 || proveedorId > ENTERO_MAX)
+  ) {
+    detalles.push({ campo: 'proveedorId', mensaje: 'Debe ser un número entero positivo o null' });
+  }
+
+  // T39: activo solo en el PUT.
+  if (esEdicion && activo !== undefined && typeof activo !== 'boolean') {
+    detalles.push({ campo: 'activo', mensaje: 'Debe ser true o false' });
+  }
+
   if (detalles.length > 0) throw errorValidacion(detalles);
-  return { nombre, categoriaId, precio, stock };
+  return {
+    nombre,
+    categoriaId,
+    precio,
+    tarifaIva,
+    stock,
+    proveedorId,
+    ...(esEdicion ? { activo } : {}),
+  };
+};
+
+/**
+ * Valida la imagen enviada como URL (§5.2 y §11.2). Devuelve:
+ * undefined si no vino, null si vino vacía o null, o la URL limpia.
+ */
+const leerImagenUrl = (req) => {
+  const original = esObjeto(req.body) ? req.body.imagenUrl : undefined;
+  if (original === undefined) return undefined;
+  if (original === null) return null;
+  if (typeof original === 'string' && original.trim() === '') return null;
+
+  if (typeof original !== 'string' || original.length > 2048) {
+    throw errorValidacion([
+      { campo: 'imagenUrl', mensaje: 'La URL debe tener máximo 2048 caracteres' },
+    ]);
+  }
+  const imagenUrl = original.trim();
+  let url;
+  try {
+    url = new URL(imagenUrl);
+  } catch {
+    throw errorValidacion([{ campo: 'imagenUrl', mensaje: 'Escribe una URL válida' }]);
+  }
+  if (!['http:', 'https:'].includes(url.protocol)) {
+    throw errorValidacion([
+      { campo: 'imagenUrl', mensaje: 'La URL debe comenzar con http o https' },
+    ]);
+  }
+  return imagenUrl;
+};
+
+const comprobarUnaSolaImagen = (req, imagenUrl) => {
+  if (req.file && imagenUrl) {
+    throw errorValidacion([
+      { campo: 'imagenUrl', mensaje: 'Elige una URL o un archivo, no ambos' },
+    ]);
+  }
+};
+
+// Borra de Supabase Storage una imagen que ya no se usa. Si la URL no es de
+// nuestro almacenamiento (una URL externa o un archivo del frontend), no hace nada.
+// Un fallo aquí no deshace el cambio ya guardado: solo queda en el log.
+const borrarImagenSiEsNuestra = async (url) => {
+  const ruta = url ? rutaDeImagenAlmacenada(url) : null;
+  if (!ruta) return;
+  try {
+    await eliminarImagenAlmacenada(ruta);
+  } catch (error) {
+    console.error('No se pudo borrar la imagen anterior de Supabase Storage:', error.message);
+  }
 };
 
 const leerCantidad = (req) => {
@@ -116,7 +225,8 @@ const leerCantidad = (req) => {
 
 // Valida los parámetros de consulta de GET /api/productos y aplica los valores por defecto.
 const leerFiltros = (req) => {
-  const { buscar, categoriaId, pagina, limite, orden, direccion } = req.query;
+  const { buscar, categoriaId, proveedorId, incluirInactivos, pagina, limite, orden, direccion } =
+    req.query;
   const detalles = [];
   const filtros = { pagina: 1, limite: 20, orden: 'nombre', direccion: 'asc' };
 
@@ -132,6 +242,24 @@ const leerFiltros = (req) => {
     filtros.categoriaId = enteroPositivo(categoriaId);
     if (filtros.categoriaId === null) {
       detalles.push({ campo: 'categoriaId', mensaje: 'Debe ser un número entero positivo' });
+    }
+  }
+
+  // T39: productos de un proveedor habitual.
+  if (proveedorId !== undefined) {
+    filtros.proveedorId = enteroPositivo(proveedorId);
+    if (filtros.proveedorId === null) {
+      detalles.push({ campo: 'proveedorId', mensaje: 'Debe ser un número entero positivo' });
+    }
+  }
+
+  // T39: solo los administradores pueden ver los inactivos; para los demás se ignora.
+  if (incluirInactivos !== undefined) {
+    if (incluirInactivos !== 'true' && incluirInactivos !== 'false') {
+      detalles.push({ campo: 'incluirInactivos', mensaje: 'Debe ser true o false' });
+    } else {
+      filtros.incluirInactivos =
+        incluirInactivos === 'true' && req.usuario?.rol === 'administrador';
     }
   }
 
@@ -169,6 +297,9 @@ const leerFiltros = (req) => {
   return filtros;
 };
 
+const tienePermiso = (req, permiso) =>
+  Array.isArray(req.usuario?.permisos) && req.usuario.permisos.includes(permiso);
+
 // ---------- Controladores ----------
 
 // GET /api/productos
@@ -198,62 +329,49 @@ export const crearProducto = async (req, res, next) => {
   let imagenSubida;
   try {
     const datos = leerProducto(req);
-    const imagenUrlOriginal = req.body?.imagenUrl;
-    const imagenUrl = typeof imagenUrlOriginal === 'string'
-      ? imagenUrlOriginal.trim() || null
-      : imagenUrlOriginal;
-    if (imagenUrl !== undefined && imagenUrl !== null && imagenUrl !== '') {
-      if (typeof imagenUrl !== 'string' || imagenUrl.length > 2048) {
-        throw errorValidacion([
-          { campo: 'imagenUrl', mensaje: 'La URL debe tener máximo 2048 caracteres' },
-        ]);
-      }
-      let url;
-      try {
-        url = new URL(imagenUrl);
-      } catch {
-        throw errorValidacion([{ campo: 'imagenUrl', mensaje: 'Escribe una URL válida' }]);
-      }
-      if (!['http:', 'https:'].includes(url.protocol)) {
-        throw errorValidacion([
-          { campo: 'imagenUrl', mensaje: 'La URL debe comenzar con http o https' },
-        ]);
-      }
-    }
-    if (req.file && imagenUrl) {
-      throw errorValidacion([
-        { campo: 'imagenUrl', mensaje: 'Elige una URL o un archivo, no ambos' },
-      ]);
-    }
+    const imagenUrl = leerImagenUrl(req);
+    comprobarUnaSolaImagen(req, imagenUrl);
 
     if (req.file) imagenSubida = await almacenarImagen(req.file);
-    const producto = await productosService.crearProducto({
-      ...datos,
-      imagenUrl: imagenSubida?.publicUrl ?? imagenUrl ?? null,
-    });
+    const producto = await productosService.crearProducto(
+      { ...datos, imagenUrl: imagenSubida?.publicUrl ?? imagenUrl ?? null },
+      { usuarioId: req.usuario.id }
+    );
     return res.status(201).json({ data: producto });
   } catch (error) {
-    if (imagenSubida) {
-      try {
-        await eliminarImagenAlmacenada(imagenSubida.path);
-      } catch (errorLimpieza) {
-        console.error('No se pudo limpiar la imagen después de fallar la creación:', errorLimpieza.message);
-        return responderError(errorLimpieza, res, next);
-      }
-    }
+    if (imagenSubida) await borrarImagenSiEsNuestra(imagenSubida.publicUrl);
     return responderError(error, res, next);
   }
 };
 
-// PUT /api/productos/:id
+// PUT /api/productos/:id (T39: IVA, proveedor, activo e imagen)
 export const actualizarProducto = async (req, res, next) => {
+  let imagenSubida;
   try {
     const id = leerId(req);
-    const datos = leerProducto(req);
-    const puedeCambiarPrecio = req.usuario.permisos.includes('productos:precio');
-    const producto = await productosService.actualizarProducto(id, datos, { puedeCambiarPrecio });
+    const datos = leerProducto(req, { esEdicion: true });
+    const imagenUrl = leerImagenUrl(req);
+    comprobarUnaSolaImagen(req, imagenUrl);
+
+    // Archivo → se sube primero; si después falla el UPDATE, se borra.
+    if (req.file) imagenSubida = await almacenarImagen(req.file);
+    const imagenNueva = imagenSubida ? imagenSubida.publicUrl : imagenUrl;
+
+    const { producto, imagenAnterior } = await productosService.actualizarProducto(
+      id,
+      { ...datos, imagenUrl: imagenNueva },
+      {
+        usuarioId: req.usuario.id,
+        puedeCambiarPrecio: tienePermiso(req, 'productos:precio'),
+        puedeInactivar: tienePermiso(req, 'productos:eliminar'),
+      }
+    );
+
+    // La imagen vieja se borra solo cuando el cambio ya quedó guardado.
+    await borrarImagenSiEsNuestra(imagenAnterior);
     return res.status(200).json({ data: producto });
   } catch (error) {
+    if (imagenSubida) await borrarImagenSiEsNuestra(imagenSubida.publicUrl);
     return responderError(error, res, next);
   }
 };
@@ -263,19 +381,22 @@ export const ajustarStock = async (req, res, next) => {
   try {
     const id = leerId(req);
     const cantidad = leerCantidad(req);
-    const producto = await productosService.ajustarStock(id, cantidad);
+    const producto = await productosService.ajustarStock(id, cantidad, {
+      usuarioId: req.usuario.id,
+    });
     return res.status(200).json({ data: producto });
   } catch (error) {
     return responderError(error, res, next);
   }
 };
 
-// DELETE /api/productos/:id
+// DELETE /api/productos/:id (T39: sin historia se elimina; con historia se inactiva)
 export const eliminarProducto = async (req, res, next) => {
   try {
     const id = leerId(req);
-    await productosService.eliminarProducto(id);
-    return res.sendStatus(204);
+    const resultado = await productosService.eliminarProducto(id, { usuarioId: req.usuario.id });
+    if (resultado.eliminado) return res.sendStatus(204);
+    return res.status(200).json({ data: resultado.producto });
   } catch (error) {
     return responderError(error, res, next);
   }
