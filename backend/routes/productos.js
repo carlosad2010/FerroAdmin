@@ -49,7 +49,8 @@ router.use(verificarToken);
 router.get('/', requierePermiso('productos:ver'), listarProductos);
 router.get('/:id', requierePermiso('productos:ver'), obtenerProducto);
 router.post('/', requierePermiso('productos:editar'), procesarImagen, crearProducto);
-router.put('/:id', requierePermiso('productos:editar'), actualizarProducto);
+// T39: el PUT también acepta un archivo 'imagen' (multipart/form-data) para cambiar la imagen.
+router.put('/:id', requierePermiso('productos:editar'), procesarImagen, actualizarProducto);
 router.patch('/:id/stock', requierePermiso('stock:ajustar'), ajustarStock);
 router.delete('/:id', requierePermiso('productos:eliminar'), eliminarProducto);
 

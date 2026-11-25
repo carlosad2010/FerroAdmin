@@ -1,5 +1,5 @@
 import { api, ErrorApi } from './api.js';
-import { cerrarSesion } from './auth.js';
+import { cascaronHtml, activarCascaron } from './componentes/cascaron.js'; // T33
 import { esc, icono, fechaCorta } from './componentes/formato.js';
 import { abrirModal } from './componentes/modal.js';
 import { tablaHtml, paginacionHtml, activarPaginacion } from './componentes/tabla.js';
@@ -14,88 +14,55 @@ const $ = (selector) => raiz.querySelector(selector);
 const mensajeDe = (error) =>
   error instanceof ErrorApi ? error.message : 'Ocurrió un error inesperado.';
 
-const iniciales = (nombre) =>
-  nombre
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((palabra) => palabra[0]?.toUpperCase() ?? '')
-    .join('');
-
-const plantilla = (usuario) => `
-  <div class="app">
-    <aside class="app-lateral">
-      <a class="marca" href="#/inventario">
-        <svg class="marca-logo" aria-hidden="true" focusable="false"><use href="/iconos.svg#logo" /></svg>
-        <span><span class="marca-nombre">FerroAdmin</span><span class="marca-lema">Gestión de inventario</span></span>
-      </a>
-      <nav aria-label="Principal">
-        <ul class="app-nav">
-          <li><a href="#/inventario">${icono('i-caja')}Inventario</a></li>
-          <li><a href="#/productos">${icono('i-etiqueta')}Productos</a></li>
-          <li><a href="#/gestion" aria-current="page">${icono('i-usuario')}Gestión</a></li>
-        </ul>
-      </nav>
-      <button class="app-salir" type="button" id="btn-salir">${icono('i-salir')}Cerrar sesión</button>
-    </aside>
-
-    <div class="app-principal">
-      <header class="app-superior">
-        <label class="buscador">
-          ${icono('i-buscar')}
-          <span class="sr-only">Buscar usuario</span>
-          <input type="search" id="buscar" placeholder="Buscar por nombre o correo" maxlength="150" autocomplete="off" />
-        </label>
-        <div class="app-usuario">
-          <span class="avatar" aria-hidden="true">${esc(iniciales(usuario.nombre ?? ''))}</span>
-          <span class="app-usuario-nombre">${esc(usuario.nombre ?? '')}</span>
-        </div>
-      </header>
-
-      <main class="app-contenido">
-        <div class="cabecera-pagina">
-          <h1>Gestión</h1>
-          <p>Usuarios, roles y solicitudes de administrador</p>
-        </div>
-
-        <section class="tarjeta seccion" aria-labelledby="t-gestion">
-          <div class="seccion-cabecera">
-            <h2 id="t-gestion">Usuarios</h2>
-          </div>
-
-          <div class="herramientas herramientas-gestion">
-            <div class="campo">
-              <label for="filtro-rol">Rol</label>
-              <select id="filtro-rol">
-                <option value="">Todos los roles</option>
-                <option value="administrador">Administrador</option>
-                <option value="empleado">Empleado</option>
-              </select>
-            </div>
-            <div class="campo">
-              <label for="filtro-activo">Estado</label>
-              <select id="filtro-activo">
-                <option value="">Todos los estados</option>
-                <option value="true">Activos</option>
-                <option value="false">Inactivos</option>
-              </select>
-            </div>
-            <div class="campo">
-              <label for="filtro-solicitud">Solicitudes</label>
-              <select id="filtro-solicitud">
-                <option value="">Todas</option>
-                <option value="pendiente">Administrador pendiente</option>
-              </select>
-            </div>
-          </div>
-
-          <div id="aviso" aria-live="polite"></div>
-          <div id="listado"></div>
-          <div id="paginacion"></div>
-        </section>
-      </main>
-    </div>
+// T33: el menú y la barra superior salen del cascarón común (componentes/cascaron.js).
+const plantilla = (usuario) =>
+  cascaronHtml({
+    usuario,
+    rutaActual: '/gestion',
+    buscador: { etiqueta: 'Buscar usuario', placeholder: 'Buscar por nombre o correo', maxlength: 150 },
+    contenido: `
+  <div class="cabecera-pagina">
+    <h1>Gestión</h1>
+    <p>Usuarios, roles y solicitudes de administrador</p>
   </div>
-`;
+
+  <section class="tarjeta seccion" aria-labelledby="t-gestion">
+    <div class="seccion-cabecera">
+      <h2 id="t-gestion">Usuarios</h2>
+    </div>
+
+    <div class="herramientas herramientas-gestion">
+      <div class="campo">
+        <label for="filtro-rol">Rol</label>
+        <select id="filtro-rol">
+          <option value="">Todos los roles</option>
+          <option value="administrador">Administrador</option>
+          <option value="empleado">Empleado</option>
+        </select>
+      </div>
+      <div class="campo">
+        <label for="filtro-activo">Estado</label>
+        <select id="filtro-activo">
+          <option value="">Todos los estados</option>
+          <option value="true">Activos</option>
+          <option value="false">Inactivos</option>
+        </select>
+      </div>
+      <div class="campo">
+        <label for="filtro-solicitud">Solicitudes</label>
+        <select id="filtro-solicitud">
+          <option value="">Todas</option>
+          <option value="pendiente">Administrador pendiente</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="aviso" aria-live="polite"></div>
+    <div id="listado"></div>
+    <div id="paginacion"></div>
+  </section>
+`,
+  });
 
 const insigniaRol = (rol) =>
   `<span class="insignia ${rol === 'administrador' ? 'insignia-bajo' : 'insignia-ok'}">${esc(rol === 'administrador' ? 'Administrador' : 'Empleado')}</span>`;
@@ -263,7 +230,7 @@ export function mostrarGestion(contenedor, usuario) {
   };
 
   raiz.innerHTML = plantilla(usuario);
-  $('#btn-salir').addEventListener('click', cerrarSesion);
+  activarCascaron(raiz); // T33: cerrar sesión y menú de la cuenta
 
   let temporizador;
   $('#buscar').addEventListener('input', (evento) => {

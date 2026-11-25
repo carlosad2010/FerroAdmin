@@ -121,6 +121,28 @@ export const almacenarImagen = async (archivo) => {
   return { path, publicUrl };
 };
 
+// T39: si la URL es de una imagen guardada en nuestro Supabase Storage, devuelve su
+// ruta dentro del bucket (la que necesita eliminarImagenAlmacenada); si es una URL
+// externa, un archivo del frontend (/productos/...) o el almacenamiento no está
+// configurado, devuelve null. Sirve para borrar la imagen anterior al cambiarla.
+export const rutaDeImagenAlmacenada = (url) => {
+  const { SUPABASE_URL, SUPABASE_STORAGE_BUCKET = 'productos' } = process.env;
+  if (typeof url !== 'string' || !SUPABASE_URL || !SUPABASE_STORAGE_BUCKET) return null;
+
+  let base;
+  try {
+    base = new URL(SUPABASE_URL).origin;
+  } catch {
+    return null;
+  }
+
+  const prefijo = `${base}/storage/v1/object/public/${encodeURIComponent(SUPABASE_STORAGE_BUCKET)}/`;
+  if (!url.startsWith(prefijo)) return null;
+
+  const ruta = url.slice(prefijo.length).split('/').map(decodeURIComponent).join('/');
+  return ruta === '' ? null : ruta;
+};
+
 export const eliminarImagenAlmacenada = async (path) => {
   const config = configuracionStorage();
   let respuesta;

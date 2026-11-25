@@ -1,7 +1,7 @@
 import { obtenerSesion, activarLogin, activarRegistro } from './auth.js';
 import { mostrarInventario } from './inventario.js';
 import { montarRecuperar, montarRestablecer } from './recuperacion.js'; // LINEA NUEVA
-import { activarMenuCuenta } from './cuenta.js'; // T25
+import { mostrarDashboard } from './dashboard.js'; // T33
 import { mostrarGestion } from './gestion.js';
 
 const vista = document.getElementById('vista');
@@ -143,7 +143,7 @@ function mostrarSinPermiso() {
       <p class="codigo">403</p>
       <h1>No tienes permiso</h1>
       <p>Tu rol no puede acceder a esta pantalla.</p>
-      <a class="btn btn-acento" href="#/inventario">Volver al inicio</a>
+      <a class="btn btn-acento" href="#/dashboard">Volver al inicio</a>
     </main>
   `;
 }
@@ -167,7 +167,7 @@ async function mostrarVista() {
     return;
   }
 
-  if (!['/', '/login', '/registro', '/inventario', '/productos', '/gestion', '/sin-permiso'].includes(ruta)) {
+  if (!['/', '/login', '/registro', '/dashboard', '/inventario', '/productos', '/gestion', '/sin-permiso'].includes(ruta)) {
     mostrar404();
     return;
   }
@@ -175,17 +175,25 @@ async function mostrarVista() {
   const usuario = await obtenerSesion();
   if (turno !== navegacion) return;
 
-  // "/" e "/inventario" requieren sesión; "/login" con sesión va al inventario.
+  // Las rutas internas requieren sesión; "/" y "/login" con sesión van al Dashboard (T33).
   if (ruta === '/registro') {
     mostrarAuth(true);
   } else if (!usuario) {
     if (ruta === '/login') mostrarAuth(false);
     else location.hash = '#/login';
+  } else if (ruta === '/dashboard') {
+    // T33: inicio de la aplicación interna.
+    if (!usuario.permisos?.includes('dashboard:ver')) {
+      location.hash = '#/sin-permiso';
+      return;
+    }
+    mostrarCascaron(cascaronApp, cascaronAuth);
+    document.title = 'Dashboard | FerroAdmin';
+    mostrarDashboard(cascaronApp, usuario);
   } else if (ruta === '/inventario' || ruta === '/productos') {
     mostrarCascaron(cascaronApp, cascaronAuth);
     document.title = `${ruta === '/productos' ? 'Productos' : 'Inventario'} | FerroAdmin`;
     mostrarInventario(cascaronApp, usuario, ruta === '/productos');
-    activarMenuCuenta(cascaronApp); // T25: menú de la cuenta (cambiar contraseña)
   } else if (ruta === '/gestion') {
     if (!usuario.permisos?.includes('usuarios:gestionar')) {
       location.hash = '#/sin-permiso';
@@ -194,11 +202,10 @@ async function mostrarVista() {
     mostrarCascaron(cascaronApp, cascaronAuth);
     document.title = 'Gestión | FerroAdmin';
     mostrarGestion(cascaronApp, usuario);
-    activarMenuCuenta(cascaronApp);
   } else if (ruta === '/sin-permiso') {
     mostrarSinPermiso();
   } else {
-    location.hash = '#/inventario';
+    location.hash = '#/dashboard';
   }
 }
 window.addEventListener('hashchange', mostrarVista);

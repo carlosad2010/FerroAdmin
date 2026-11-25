@@ -174,12 +174,23 @@ test('login devuelve permisos actuales y comprueba la cuenta activa después de 
 });
 
 test('un empleado no puede cambiar el precio durante una actualización concurrente', async () => {
+  // T39: actualizarProducto bloquea la fila (SELECT ... FOR UPDATE) dentro de una
+  // transacción y compara con el precio guardado, así que otra edición simultánea
+  // no puede colarse entre la comparación y el UPDATE.
   const llamadas = [];
-  await conConsulta(async (sql, valores) => {
-    llamadas.push({ sql, valores });
-    if (llamadas.length === 1) return { rows: [] };
-    return { rows: [{ precio: '2000.00' }] };
-  }, async () => {
+  const cliente = {
+    query: async (sql, valores) => {
+      llamadas.push({ sql, valores });
+      if (/FOR UPDATE/.test(sql)) {
+        return { rows: [{ precio: '2000.00', tarifa_iva: 19, proveedor_id: null, activo: true, imagen_url: null }] };
+      }
+      return { rows: [] };
+    },
+    release: () => {},
+  };
+  const connectOriginal = pool.connect;
+  pool.connect = async () => cliente;
+  try {
     await assert.rejects(
       actualizarProducto(
         15,
@@ -188,8 +199,13 @@ test('un empleado no puede cambiar el precio durante una actualización concurre
       ),
       (error) => error instanceof ErrorApi && error.status === 403 && error.codigo === 'SIN_PERMISO'
     );
-  });
+  } finally {
+    pool.connect = connectOriginal;
+  }
 
-  assert.match(llamadas[0].sql, /AND \(\$6::boolean OR precio = \$3\)/);
-  assert.equal(llamadas[0].valores[5], false);
+  const sqls = llamadas.map((llamada) => llamada.sql.trim());
+  assert.equal(sqls[0], 'BEGIN');
+  assert.match(sqls[1], /FROM productos WHERE id = \$1 FOR UPDATE/);
+  assert.equal(sqls.at(-1), 'ROLLBACK');
+  assert.ok(!sqls.some((sql) => /^UPDATE productos/.test(sql)), 'no debe llegar al UPDATE');
 });
