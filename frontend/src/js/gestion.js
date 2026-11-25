@@ -25,6 +25,10 @@ const plantilla = (usuario) =>
     <h1>Gestión</h1>
     <p>Usuarios, roles y solicitudes de administrador</p>
   </div>
+  <nav class="pestanas-gestion" aria-label="Secciones de Gestión">
+    <a class="btn btn-primario" href="#/gestion" aria-current="page">Usuarios</a>
+    ${usuario.permisos?.includes('descuentos:gestionar') ? '<a class="btn btn-secundario" href="#/gestion/descuentos">Descuentos</a>' : ''}
+  </nav>
 
   <section class="tarjeta seccion" aria-labelledby="t-gestion">
     <div class="seccion-cabecera">
