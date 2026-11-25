@@ -134,6 +134,29 @@ const parametroIdUsuario = {
 
 const conSesion = [{ cookieSesion: [] }];
 
+// ---------- Descuentos (T41) ----------
+
+const descuentoEjemplo = {
+  id: 2,
+  nombre: 'Promo martillos',
+  porcentaje: 10,
+  alcance: 'producto',
+  categoria: null,
+  producto: { id: 15, nombre: 'Martillo de uña 16 oz' },
+  vigenteDesde: '2026-11-21',
+  vigenteHasta: null,
+  activo: true,
+  creadoPor: { id: 1, nombre: 'Carlos Zapata' },
+  creadoEn: '2026-11-21T15:30:00.000Z',
+  actualizadoEn: '2026-11-21T15:30:00.000Z',
+};
+
+const descuentoNoEncontrado = error('El descuento no existe', {
+  'No existe': cuerpoError('NO_ENCONTRADO', 'El descuento no existe'),
+});
+
+const parametroIdDescuento = { ...parametroId, description: 'Id del descuento' };
+
 // ---------- Documento ----------
 
 export const openapi = {
@@ -159,6 +182,7 @@ export const openapi = {
   tags: [
     { name: 'Productos', description: 'CRUD del inventario (CONTRATO_API.md §5.5). Requieren sesión.' },
     { name: 'Categorías', description: 'Lista para el formulario y el filtro (§5.4). Requiere sesión.' },
+    { name: 'Descuentos', description: 'Descuentos parametrizables y tope máximo (T41, §5.8).' },
     { name: 'Actividad', description: 'Actividad reciente del Dashboard. Requiere sesión y `dashboard:ver`.' },
     { name: 'Dashboard', description: 'Resumen del inventario para el Dashboard. Requiere sesión y `dashboard:ver`.' },
     { name: 'Usuarios', description: 'Gestión de usuarios, roles y solicitudes. Requiere `usuarios:gestionar`.' },
@@ -547,6 +571,175 @@ export const openapi = {
             },
           }, {
             data: { totalProductos: 120, enStock: 95, stockBajo: 18, agotados: 7 },
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+        },
+      },
+    },
+
+    // ----- Descuentos (T41) -----
+    '/api/descuentos': {
+      get: {
+        tags: ['Descuentos'],
+        summary: 'Listar descuentos',
+        description: [
+          'Requiere `ventas:crear` o `descuentos:gestionar`.',
+          '',
+          '- **Administrador** (`descuentos:gestionar`): ve todos y filtra como quiera.',
+          '- **Empleado** (solo `ventas:crear`): recibe siempre y únicamente los descuentos **activos, vigentes y que no superan el tope**, para el POS. Los filtros `activo` y `soloVigentes` se ignoran.',
+          '',
+          'Con `productoId` se limita a los de ese producto, los de su categoría y los de toda la venta; con `categoriaId`, a los de esa categoría y los de toda la venta. Vigente = hoy (hora de Colombia) está entre `vigenteDesde` y `vigenteHasta`; las fechas vacías no limitan.',
+        ].join('\n'),
+        security: conSesion,
+        parameters: [
+          { name: 'buscar', in: 'query', description: 'Parte del nombre', schema: { type: 'string', maxLength: 100 } },
+          { name: 'alcance', in: 'query', schema: { type: 'string', enum: ['venta', 'categoria', 'producto'] } },
+          { name: 'activo', in: 'query', description: 'Solo administradores', schema: { type: 'boolean' } },
+          { name: 'soloVigentes', in: 'query', description: 'Solo administradores', schema: { type: 'boolean', default: false } },
+          { name: 'productoId', in: 'query', schema: { type: 'integer', minimum: 1 } },
+          { name: 'categoriaId', in: 'query', schema: { type: 'integer', minimum: 1 } },
+          { name: 'pagina', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+          { name: 'limite', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+        ],
+        responses: {
+          200: json('Lista de descuentos', ref('ListaDescuentos'), {
+            data: [descuentoEjemplo],
+            meta: { total: 1, pagina: 1, limite: 20, totalPaginas: 1 },
+          }),
+          400: error('Algún parámetro es inválido', {
+            'Alcance inválido': validacion([{ campo: 'alcance', mensaje: 'Debe ser venta, categoria o producto' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+        },
+      },
+      post: {
+        tags: ['Descuentos'],
+        summary: 'Crear un descuento',
+        description:
+          'Requiere `descuentos:gestionar`. Nace activo. El `porcentaje` no puede superar el tope. `alcance` `categoria` exige `categoriaId` y `producto` exige `productoId`; la otra referencia se ignora.',
+        security: conSesion,
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: ref('DescuentoEntrada'),
+              example: { nombre: 'Promo martillos', porcentaje: 10, alcance: 'producto', productoId: 15, vigenteDesde: '2026-11-21', vigenteHasta: null },
+            },
+          },
+        },
+        responses: {
+          201: json('Descuento creado', ref('RespuestaDescuento'), { data: descuentoEjemplo }),
+          400: error('Campos inválidos o porcentaje por encima del tope', {
+            'Supera el tope': validacion([{ campo: 'porcentaje', mensaje: 'No puede superar el tope de descuento (10 %)' }]),
+            'Falta el producto': validacion([{ campo: 'productoId', mensaje: 'Con alcance producto, el producto es obligatorio' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          409: error('Ya existe un descuento con ese nombre', {
+            'Nombre repetido': cuerpoError('CONFLICTO', 'Ya existe un descuento con ese nombre'),
+          }),
+        },
+      },
+    },
+
+    '/api/descuentos/{id}': {
+      get: {
+        tags: ['Descuentos'],
+        summary: 'Detalle de un descuento',
+        description: 'Requiere `descuentos:gestionar`.',
+        security: conSesion,
+        parameters: [parametroIdDescuento],
+        responses: {
+          200: json('El descuento', ref('RespuestaDescuento'), { data: descuentoEjemplo }),
+          400: error('El id no es un entero positivo', { 'Id inválido': idInvalido }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: descuentoNoEncontrado,
+        },
+      },
+      put: {
+        tags: ['Descuentos'],
+        summary: 'Editar un descuento',
+        description: 'Requiere `descuentos:gestionar`. Reemplaza los mismos campos del POST; el porcentaje tampoco puede superar el tope.',
+        security: conSesion,
+        parameters: [parametroIdDescuento],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: ref('DescuentoEntrada'),
+              example: { nombre: 'Promo martillos', porcentaje: 8, alcance: 'producto', productoId: 15, vigenteDesde: null, vigenteHasta: '2026-12-31' },
+            },
+          },
+        },
+        responses: {
+          200: json('Descuento actualizado', ref('RespuestaDescuento'), { data: { ...descuentoEjemplo, porcentaje: 8 } }),
+          400: error('Campos inválidos, porcentaje por encima del tope o id inválido', {
+            'Id inválido': idInvalido,
+            'Fechas al revés': validacion([{ campo: 'vigenteHasta', mensaje: 'No puede ser anterior a vigenteDesde' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: descuentoNoEncontrado,
+          409: error('Ya existe un descuento con ese nombre', {
+            'Nombre repetido': cuerpoError('CONFLICTO', 'Ya existe un descuento con ese nombre'),
+          }),
+        },
+      },
+    },
+
+    '/api/descuentos/{id}/estado': {
+      patch: {
+        tags: ['Descuentos'],
+        summary: 'Activar o inactivar un descuento',
+        description: 'Requiere `descuentos:gestionar`. Los descuentos no se borran: se inactivan.',
+        security: conSesion,
+        parameters: [parametroIdDescuento],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: ref('CambioEstado'), example: { activo: false } } },
+        },
+        responses: {
+          200: json('Descuento con su estado nuevo', ref('RespuestaDescuento'), { data: { ...descuentoEjemplo, activo: false } }),
+          400: error('activo no es booleano o el id es inválido', {
+            'activo inválido': validacion([{ campo: 'activo', mensaje: 'Debe ser true o false' }]),
+            'Id inválido': idInvalido,
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: descuentoNoEncontrado,
+        },
+      },
+    },
+
+    '/api/parametros/descuento-maximo': {
+      get: {
+        tags: ['Descuentos'],
+        summary: 'Ver el tope máximo de descuento',
+        description: 'Requiere `ventas:crear` o `descuentos:gestionar`. Por defecto, 10 %.',
+        security: conSesion,
+        responses: {
+          200: json('Tope actual', ref('RespuestaTope'), { data: { porcentaje: 10 } }),
+          401: noAutenticado,
+          403: sinPermiso,
+        },
+      },
+      put: {
+        tags: ['Descuentos'],
+        summary: 'Cambiar el tope máximo de descuento',
+        description:
+          'Requiere `descuentos:gestionar`. Bajar el tope no modifica los descuentos ya creados, pero el servidor deja de aceptarlos (y de listarlos para el POS) si lo superan.',
+        security: conSesion,
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: ref('Tope'), example: { porcentaje: 15 } } },
+        },
+        responses: {
+          200: json('Tope guardado', ref('RespuestaTope'), { data: { porcentaje: 15 } }),
+          400: error('El porcentaje no está entre 0 y 100', {
+            'Fuera de rango': validacion([{ campo: 'porcentaje', mensaje: 'Debe ser un número de 0 a 100, con máximo 2 decimales' }]),
           }),
           401: noAutenticado,
           403: sinPermiso,
@@ -1051,6 +1244,72 @@ export const openapi = {
     },
 
     schemas: {
+      Descuento: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' },
+          nombre: { type: 'string' },
+          porcentaje: { type: 'number', example: 10 },
+          alcance: { type: 'string', enum: ['venta', 'categoria', 'producto'] },
+          categoria: { type: 'object', nullable: true, properties: { id: { type: 'integer' }, nombre: { type: 'string' } } },
+          producto: { type: 'object', nullable: true, properties: { id: { type: 'integer' }, nombre: { type: 'string' } } },
+          vigenteDesde: { type: 'string', format: 'date', nullable: true },
+          vigenteHasta: { type: 'string', format: 'date', nullable: true },
+          activo: { type: 'boolean' },
+          creadoPor: { type: 'object', nullable: true, properties: { id: { type: 'integer' }, nombre: { type: 'string' } } },
+          creadoEn: { type: 'string', format: 'date-time' },
+          actualizadoEn: { type: 'string', format: 'date-time' },
+        },
+      },
+
+      DescuentoEntrada: {
+        type: 'object',
+        required: ['nombre', 'porcentaje', 'alcance'],
+        properties: {
+          nombre: { type: 'string', minLength: 2, maxLength: 100, description: 'Único' },
+          porcentaje: { type: 'number', exclusiveMinimum: true, minimum: 0, maximum: 100, description: 'Máximo 2 decimales y no mayor al tope' },
+          alcance: { type: 'string', enum: ['venta', 'categoria', 'producto'] },
+          categoriaId: { type: 'integer', minimum: 1, description: 'Obligatorio con alcance categoria' },
+          productoId: { type: 'integer', minimum: 1, description: 'Obligatorio con alcance producto' },
+          vigenteDesde: { type: 'string', format: 'date', nullable: true },
+          vigenteHasta: { type: 'string', format: 'date', nullable: true, description: 'No anterior a vigenteDesde' },
+        },
+      },
+
+      RespuestaDescuento: { type: 'object', properties: { data: ref('Descuento') } },
+
+      ListaDescuentos: {
+        type: 'object',
+        properties: {
+          data: { type: 'array', items: ref('Descuento') },
+          meta: ref('Meta'),
+        },
+      },
+
+      CambioEstado: {
+        type: 'object',
+        required: ['activo'],
+        properties: { activo: { type: 'boolean' } },
+      },
+
+      Tope: {
+        type: 'object',
+        required: ['porcentaje'],
+        properties: { porcentaje: { type: 'number', minimum: 0, maximum: 100 } },
+      },
+
+      RespuestaTope: { type: 'object', properties: { data: ref('Tope') } },
+
+      Meta: {
+        type: 'object',
+        properties: {
+          total: { type: 'integer' },
+          pagina: { type: 'integer' },
+          limite: { type: 'integer' },
+          totalPaginas: { type: 'integer' },
+        },
+      },
+
       Categoria: {
         type: 'object',
         properties: {
