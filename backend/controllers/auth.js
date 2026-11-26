@@ -1,26 +1,40 @@
 import { waitUntil } from '@vercel/functions';
 import { verificarCaptcha } from '../services/captcha.js';
-import { enviarCorreoBienvenida } from '../services/correo.js'; // LINEA NUEVA
+import { enviarCorreoBienvenida, enviarSolicitudAdministrador } from '../services/correo.js';
 import {
   registrarUsuario as registrarUsuarioService,
-  loginUsuario as loginUsuarioService
+  loginUsuario as loginUsuarioService,
+  listarCorreosAdministradores
 } from '../services/auth.js';
 
 export const registrarUsuario = async (req, res) => {
   try {
-    const { nombre, email, password, captchaId, captchaRespuesta } = req.body; // LINEA NUEVA: se leen también los datos del CAPTCHA
+    const { nombre, email, password, esEmpleado, captchaId, captchaRespuesta } = req.body;
 
-    // Validación básica de campos obligatorios (según contrato §5.2)
-    if (!nombre || !email || !password) {
+    // Validación en el servidor (contrato §5.2 y §5.3)
+    const mensajeValidacion = (() => {
+      if (typeof nombre !== 'string' || nombre.trim().length < 2 || nombre.trim().length > 100) {
+        return 'El nombre debe tener entre 2 y 100 caracteres.';
+      }
+      if (typeof email !== 'string' || email.length > 150 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        return 'Escribe un correo válido.';
+      }
+      if (typeof password !== 'string' || password.length < 8 || password.length > 72) {
+        return 'La clave debe tener entre 8 y 72 caracteres.';
+      }
+      if (typeof esEmpleado !== 'boolean') {
+        return 'Indica si eres empleado (esEmpleado: true o false).';
+      }
+      return null;
+    })();
+
+    if (mensajeValidacion) {
       return res.status(400).json({
-        error: {
-          codigo: 'VALIDACION',
-          mensaje: 'Faltan campos obligatorios'
-        }
+        error: { codigo: 'VALIDACION', mensaje: mensajeValidacion }
       });
     }
 
-    // LINEA NUEVA (bloque de 7 líneas): el CAPTCHA se verifica antes de crear la cuenta
+    // El CAPTCHA se verifica antes de crear la cuenta
     if (!(await verificarCaptcha(captchaId, captchaRespuesta))) {
       return res.status(400).json({
         error: {
@@ -30,19 +44,29 @@ export const registrarUsuario = async (req, res) => {
       });
     }
 
-    const nuevoUsuario = await registrarUsuarioService({ nombre, email, password });
+    const nuevoUsuario = await registrarUsuarioService({ nombre, email, password, esEmpleado });
 
-    // LINEA NUEVA (bloque de 3 líneas): el correo no debe hacer fallar el registro
-    // waitUntil (Vercel): mantiene viva la función hasta que el correo salga; sin él se corta al responder.
+    // El correo no debe hacer fallar el registro.
+    // waitUntil (Vercel): mantiene viva la función hasta que el correo salga.
     waitUntil(
       enviarCorreoBienvenida({ nombre, email })
         .catch((error) => console.error('No se pudo enviar el correo de bienvenida:', error.code, error.message || error))
     );
 
-    // Respuesta 201 Created con el objeto de salida del contrato
-    return res.status(201).json({
-      data: nuevoUsuario
-    });
+    // Si pidió ser Administrador, se avisa a los administradores activos.
+    if (nuevoUsuario.solicitudAdmin === 'pendiente') {
+      waitUntil(
+        listarCorreosAdministradores()
+          .then((para) =>
+            para.length
+              ? enviarSolicitudAdministrador({ para, nombre: nombre.trim(), email: email.trim() })
+              : null
+          )
+          .catch((error) => console.error('No se pudo avisar a los administradores:', error.code, error.message || error))
+      );
+    }
+
+    return res.status(201).json({ data: nuevoUsuario });
 
   } catch (error) {
     // Correo duplicado: lo detecta el servicio (codigo CONFLICTO) o,
@@ -141,7 +165,7 @@ export const loginUsuario = async (req, res) => {
     return res.status(500).json({
       error: {
         codigo: 'ERROR_INTERNO',
-      mensaje: 'Error interno al iniciar sesión'
+        mensaje: 'Error interno al iniciar sesión'
       }
     });
   }

@@ -280,3 +280,10 @@
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: none; }
 }
+
+/* T30: pregunta "¿Eres empleado?" */
+.campo-opciones { border: 0; padding: 0; margin: 0 0 1rem; }
+.campo-opciones legend { font-weight: 600; margin-bottom: .5rem; padding: 0; }
+.campo-opciones .opcion { display: inline-flex; align-items: center; gap: .5rem; margin-right: 1.5rem; min-height: 44px; cursor: pointer; }
+.campo-opciones input[type="radio"] { width: 20px; height: 20px; accent-color: #F59E0B; }
+.campo-ayuda { font-size: .85rem; color: #4E5D78; margin: 0 0 .5rem; }
