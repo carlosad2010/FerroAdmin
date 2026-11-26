@@ -1145,7 +1145,8 @@ export const openapi = {
       post: {
         tags: ['Autenticación'],
         summary: 'Crear una cuenta',
-        description: 'El registro no inicia sesión: después hay que usar `POST /api/auth/login`.',
+              description:
+          'El registro no inicia sesión: después hay que usar `POST /api/auth/login`. El servidor valida todos los campos (nombre de 2 a 100 caracteres, correo válido y clave de 8 a 72) y después el CAPTCHA. Rol que queda: el primer usuario del sistema es `administrador`, sin importar `esEmpleado`; `esEmpleado: true` crea un `empleado`; `esEmpleado: false` crea un `empleado` con `solicitudAdmin: "pendiente"` y se avisa por correo a los administradores activos.',
         requestBody: {
           required: true,
           content: {
@@ -1167,8 +1168,10 @@ export const openapi = {
             'Faltan campos': cuerpoError('VALIDACION', 'Faltan campos obligatorios'),
             'CAPTCHA incorrecto o vencido': captchaInvalido,
           }),
-          409: error('El correo ya está registrado', {
-            'Correo repetido': cuerpoError('CONFLICTO', 'El correo electrónico ya se encuentra registrado'),
+            400: error('Algún campo no es válido, o el CAPTCHA es incorrecto, ya se usó o venció', {
+            'Falta esEmpleado': cuerpoError('VALIDACION', 'Indica si eres empleado (esEmpleado: true o false).'),
+            'Clave muy corta': cuerpoError('VALIDACION', 'La clave debe tener entre 8 y 72 caracteres.'),
+            'CAPTCHA incorrecto o vencido': captchaInvalido,
           }),
         },
       },
@@ -1877,13 +1880,17 @@ export const openapi = {
         },
       },
 
-      RegistroEntrada: {
+     RegistroEntrada: {
         type: 'object',
-        required: ['nombre', 'email', 'password', 'captchaId', 'captchaRespuesta'],
+        required: ['nombre', 'email', 'password', 'esEmpleado', 'captchaId', 'captchaRespuesta'],
         properties: {
-          nombre: { type: 'string' },
-          email: { type: 'string', format: 'email', description: 'Se guarda en minúsculas' },
-          password: { type: 'string', format: 'password' },
+          nombre: { type: 'string', minLength: 2, maxLength: 100 },
+          email: { type: 'string', format: 'email', maxLength: 150, description: 'Se guarda en minúsculas' },
+          password: { type: 'string', format: 'password', minLength: 8, maxLength: 72 },
+          esEmpleado: {
+            type: 'boolean',
+            description: '`true`: queda como Empleado. `false`: queda como Empleado con una solicitud de Administrador pendiente. El primer usuario del sistema es Administrador en ambos casos.',
+          },
           captchaId: { type: 'string', format: 'uuid', description: 'El de GET /api/auth/captcha' },
           captchaRespuesta: { type: 'integer', description: 'Resultado de la suma, como número' },
         },

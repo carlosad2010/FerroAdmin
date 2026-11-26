@@ -48,6 +48,8 @@ const plantillaLogin = `
       </div>
       <p class="error" id="error-password" aria-live="polite"></p>
     </div>
+    
+   
     <div id="captcha-bloque"></div>
     <button type="submit" class="btn btn-primario btn-grande btn-bloque">Entrar ${icono('i-flecha')}</button>
     <p class="error" id="error-general" aria-live="polite"></p>
@@ -95,6 +97,15 @@ const plantillaRegistro = `
       </div>
       <p class="error" id="error-password2" aria-live="polite"></p>
     </div>
+
+    <fieldset class="campo campo-opciones">
+      <legend>¿Eres empleado?</legend>
+      <label class="opcion"><input type="radio" name="esEmpleado" value="si" /> Sí</label>
+      <label class="opcion"><input type="radio" name="esEmpleado" value="no" /> No</label>
+      <p class="campo-ayuda">Si no eres empleado, se envía una solicitud para ser Administrador que otro administrador debe aprobar. Mientras tanto trabajas como Empleado.</p>
+      <p class="error" id="error-esEmpleado" aria-live="polite"></p>
+    </fieldset>
+
     <div id="captcha-bloque"></div>
     <button type="submit" class="btn btn-primario btn-grande btn-bloque">Registrarme ${icono('i-flecha')}</button>
     <p class="error" id="error-general" aria-live="polite"></p>

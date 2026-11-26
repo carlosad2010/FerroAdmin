@@ -90,6 +90,13 @@ function validarClaves(form) {
   return claveValida && confirmacionValida;
 }
 
+// Comprueba que se eligió Sí o No y avisa si falta (contrato §5.3: esEmpleado es obligatorio).
+function validarEmpleado(form) {
+  const marcada = form.querySelector('input[name="esEmpleado"]:checked');
+  document.getElementById('error-esEmpleado').textContent = marcada ? '' : 'Indica si eres empleado.';
+  return Boolean(marcada);
+}
+
 export function activarRegistro() {
   const form = document.getElementById('form-registro');
   const captcha = montarCaptcha(document.getElementById('captcha-bloque')); // LINEA NUEVA
@@ -98,8 +105,10 @@ export function activarRegistro() {
   activarValidacionRegistro(async (nombreYCorreoValidos) => {
     mostrarErrorGeneral('');
     const clavesValidas = validarClaves(form);
-    const desafio = captcha.leer(); // LINEA NUEVA: { captchaId, captchaRespuesta } o null
-    if (!nombreYCorreoValidos || !clavesValidas || !desafio) return; // LINEA CAMBIADA
+    const empleadoValido = validarEmpleado(form);
+    const desafio = captcha.leer();
+    if (!nombreYCorreoValidos || !clavesValidas || !empleadoValido || !desafio) return;
+    const esEmpleado = form.querySelector('input[name="esEmpleado"]:checked').value === 'si';
 
     bloquear(form, true);
     try {
@@ -110,11 +119,14 @@ export function activarRegistro() {
           nombre: document.getElementById('name').value.trim().replace(/\s+/g, ' '),
           email: form.email.value.trim(),
           password: form.password.value,
+                    esEmpleado,
           ...desafio, // LINEA NUEVA: envía captchaId y captchaRespuesta
         },
       });
       // El registro no inicia sesión (§5.3): se va al login con un mensaje de éxito.
-      avisoPendiente = 'Cuenta creada. Ya puedes iniciar sesión.';
+        avisoPendiente = esEmpleado
+        ? 'Cuenta creada. Ya puedes iniciar sesión.'
+        : 'Cuenta creada. Tu solicitud de Administrador quedó pendiente de aprobación; mientras tanto entras como Empleado.';
       location.hash = '#/login';
     } catch (error) {
       mostrarErrorGeneral(error instanceof ErrorApi ? error.message : 'No se pudo crear la cuenta.');

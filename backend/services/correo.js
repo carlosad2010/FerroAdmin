@@ -120,3 +120,16 @@ export async function enviarCorreoRecuperacion({ nombre, email, token }) {
 }
 
 export { nodemailer };
+
+// Aviso a los administradores cuando alguien pide ser Administrador (T30).
+export async function enviarSolicitudAdministrador({ para, nombre, email }) {
+  const enlace = `${direccionDelFrontend()}/#/gestion`;
+  return enviarCorreo({
+    para,
+    asunto: 'Nueva solicitud de Administrador - FerroAdmin',
+    texto: `${nombre} (${email}) pidió ser Administrador. Revisa la solicitud en Gestión: ${enlace}`,
+    html: `<p><strong>${escaparHtml(nombre)}</strong> (${escaparHtml(email)}) pidió ser Administrador.</p>
+           <p>Mientras no la apruebes, trabaja con los permisos de Empleado.</p>
+           <p><a href="${enlace}">Revisar la solicitud en Gestión</a></p>`,
+  });
+}
