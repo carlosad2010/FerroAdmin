@@ -5,6 +5,7 @@ import { mostrarDashboard } from './dashboard.js'; // T33
 import { mostrarGestion } from './gestion.js';
 import { mostrarDescuentos } from './descuentos.js';
 import { mostrarPedidos } from './pedidos.js';
+import { mostrarClientes } from './clientes.js'; // T43
 
 const vista = document.getElementById('vista');
 
@@ -180,7 +181,7 @@ async function mostrarVista() {
     return;
   }
 
-  if (!['/', '/login', '/registro', '/dashboard', '/inventario', '/productos', '/pedidos', '/gestion', '/gestion/descuentos', '/sin-permiso'].includes(ruta)) {
+  if (!['/', '/login', '/registro', '/dashboard', '/inventario', '/productos','/pedidos', '/clientes', '/gestion', '/gestion/descuentos', '/sin-permiso'].includes(ruta)) {
     mostrar404();
     return;
   }
@@ -207,7 +208,7 @@ async function mostrarVista() {
     mostrarCascaron(cascaronApp, cascaronAuth);
     document.title = `${ruta === '/productos' ? 'Productos' : 'Inventario'} | FerroAdmin`;
     mostrarInventario(cascaronApp, usuario, ruta === '/productos');
-  } else if (ruta === '/pedidos') {
+    } else if (ruta === '/pedidos') {
     if (!usuario.permisos?.includes('pedidos:editar')) {
       location.hash = '#/sin-permiso';
       return;
@@ -215,6 +216,15 @@ async function mostrarVista() {
     mostrarCascaron(cascaronApp, cascaronAuth);
     document.title = 'Pedidos | FerroAdmin';
     mostrarPedidos(cascaronApp, usuario);
+  } else if (ruta === '/clientes') {
+    // T43: pantalla de clientes
+    if (!usuario.permisos?.includes('clientes:editar')) {
+      location.hash = '#/sin-permiso';
+      return;
+    }
+    mostrarCascaron(cascaronApp, cascaronAuth);
+    document.title = 'Clientes | FerroAdmin';
+    mostrarClientes(cascaronApp, usuario);
   } else if (ruta === '/gestion') {
     if (!usuario.permisos?.includes('usuarios:gestionar')) {
       location.hash = '#/sin-permiso';

@@ -25,6 +25,12 @@ const MENU = [
       { ruta: '/productos', texto: 'Productos', icono: 'i-etiqueta', permiso: 'productos:ver' },
     ],
   },
+
+  {
+    grupo: 'Terceros',
+    opciones: [{ ruta: '/clientes', texto: 'Clientes', icono: 'i-usuario', permiso: 'clientes:editar' }],
+  },
+
   {
     grupo: 'Administración',
     opciones: [{ ruta: '/gestion', texto: 'Gestión', icono: 'i-usuario', permiso: 'usuarios:gestionar' }],
