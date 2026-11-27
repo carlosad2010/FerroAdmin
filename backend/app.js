@@ -25,6 +25,14 @@ const app = express();
 app.use(express.json());
 app.use(cookieParser());
 
+// Las respuestas de la API dependen de quién inició sesión: ni el navegador
+// ni ningún proxy deben guardarlas, para que una cuenta nunca vea datos
+// guardados de otra (por ejemplo, GET /api/auth/me).
+app.use('/api', (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
+
 // 2. Health check (§5.6) - Excepción que no va envuelta en data
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok' });
