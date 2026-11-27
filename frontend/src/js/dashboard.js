@@ -1,6 +1,7 @@
 import { cascaronHtml, activarCascaron, opcionesDelMenu } from './componentes/cascaron.js';
-import { esc, icono } from './componentes/formato.js';
 import { api, ErrorApi } from './api.js';
+import { esc, icono, fechaRelativa, fechaCorta } from './componentes/formato.js';
+
 
 // Pantalla de inicio #/dashboard (T33, CONTRATO_API.md §1.2).
 // La T33 deja la ruta, el cascarón y los espacios donde las siguientes tareas
@@ -118,6 +119,72 @@ async function cargarResumen(raiz) {
     espacio.querySelector('[data-reintentar]').addEventListener('click', () => cargarResumen(raiz));
   }
 }
+// ---------- Actividad reciente (T59, CONTRATO_API.md §5.14) ----------
+
+const EVENTOS_A_MOSTRAR = 5;
+
+// El color del punto según el tipo de evento: verde = salió bien, rojo = se deshizo o se canceló,
+// ámbar = cambios de stock y de usuarios, azul = el resto. Los tipos son los del §5.14.
+const TONO_ACTIVIDAD = {
+  venta_registrada: 'ok',
+  venta_anulada: 'error',
+  pedido_creado: 'info',
+  pedido_enviado: 'info',
+  pedido_cancelado: 'error',
+  pedido_cerrado: 'ok',
+  ingreso_registrado: 'ok',
+  ingreso_anulado: 'error',
+  producto_creado: 'info',
+  producto_editado: 'info',
+  producto_inactivado: 'error',
+  stock_ajustado: 'aviso',
+  usuario_rol_cambiado: 'aviso',
+  usuario_estado_cambiado: 'aviso',
+  solicitud_admin: 'aviso',
+};
+
+// Un evento: el punto de color, lo que pasó y, debajo, quién lo hizo y cuándo ("hace 5 minutos").
+const eventoHtml = (evento) => `
+  <li class="actividad-item">
+    <span class="actividad-punto actividad-punto-${TONO_ACTIVIDAD[evento.tipo] ?? 'info'}" aria-hidden="true"></span>
+    <div>
+      <p class="actividad-texto">${esc(evento.descripcion)}</p>
+      <p class="actividad-meta">${esc(evento.usuario?.nombre ?? 'Sistema')} · <time datetime="${esc(evento.creadoEn)}" title="${esc(fechaCorta(evento.creadoEn))}">${esc(fechaRelativa(evento.creadoEn))}</time></p>
+    </div>
+  </li>`;
+
+const seccionActividadHtml = (cuerpo, ocupado = false) => `
+  <section class="tarjeta seccion" aria-labelledby="t-actividad" aria-busy="${ocupado}">
+    <div class="seccion-cabecera"><h2 id="t-actividad">Actividad reciente</h2></div>
+    ${cuerpo}
+  </section>`;
+
+let cargaActividad = 0; // número de la última carga: si llega una respuesta vieja, se descarta
+
+async function cargarActividad(raiz) {
+  const espacio = raiz.querySelector('#dashboard-actividad');
+  if (!espacio) return;
+  const carga = ++cargaActividad;
+  espacio.innerHTML = seccionActividadHtml('<p class="texto-suave">Cargando actividad…</p>', true);
+
+  try {
+    const { data } = await api(`/actividad?limite=${EVENTOS_A_MOSTRAR}`);
+    if (carga !== cargaActividad || !espacio.isConnected) return; // el usuario ya se fue a otra pantalla
+    espacio.innerHTML = seccionActividadHtml(
+      data.length === 0
+        ? '<p class="texto-suave">Todavía no hay actividad. Aquí aparecerán las ventas, los pedidos y los ingresos que se vayan registrando.</p>'
+        : `<ul class="actividad-lista">${data.map(eventoHtml).join('')}</ul>`
+    );
+  } catch (error) {
+    if (carga !== cargaActividad || !espacio.isConnected) return;
+    if (error.codigo === 'NO_AUTENTICADO') return; // api.js ya lleva al login
+    const mensaje = error instanceof ErrorApi ? error.message : 'Ocurrió un error inesperado.';
+    espacio.innerHTML = seccionActividadHtml(`
+      <p class="mensaje mensaje-error" role="alert">${esc(mensaje)}</p>
+      <button class="btn btn-secundario" type="button" data-reintentar>Reintentar</button>`);
+    espacio.querySelector('[data-reintentar]').addEventListener('click', () => cargarActividad(raiz));
+  }
+}
 export function mostrarDashboard(raiz, usuario) {
   raiz.innerHTML = cascaronHtml({
     usuario,
@@ -127,4 +194,5 @@ export function mostrarDashboard(raiz, usuario) {
   });
   cargarResumen(raiz);
   activarCascaron(raiz);
+  cargarActividad(raiz);
 }
