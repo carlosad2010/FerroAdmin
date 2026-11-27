@@ -267,6 +267,46 @@ const transicionPedido = (caso, mensaje) =>
     [caso]: cuerpoError('TRANSICION_INVALIDA', mensaje),
   });
 
+// ---------- Ingresos de mercancía (T65) ----------
+
+const ingresoEjemplo = {
+  id: 5,
+  numero: 'I-000005',
+  pedido: { id: 8, numero: 'P-000008' },
+  proveedor: { id: 4, nombre: 'Distribuidora Andina S.A.S.' },
+  recibidoPor: { id: 7, nombre: 'Ana Gómez' },
+  remision: 'FV-10234',
+  observaciones: 'Llegó una caja golpeada',
+  estado: 'registrado',
+  lineas: [
+    { productoId: 15, nombre: 'Martillo de uña 16 oz', cantidadPedida: 20, pendienteAntes: 20, cantidadRecibida: 12 },
+  ],
+  creadoEn: '2026-11-22T10:00:00.000Z',
+  anulacion: null,
+};
+
+// El listado trae solo el encabezado, sin las líneas.
+const { lineas: _lineasIngreso, ...ingresoEncabezadoEjemplo } = ingresoEjemplo;
+
+const ingresoAnuladoEjemplo = {
+  ...ingresoEjemplo,
+  estado: 'anulado',
+  anulacion: { por: { id: 1, nombre: 'Carlos Zapata' }, en: '2026-11-22T11:00:00.000Z', motivo: 'Se registró en el pedido equivocado' },
+};
+
+const ingresoNoEncontrado = error('El ingreso no existe', {
+  'No existe': cuerpoError('NO_ENCONTRADO', 'El ingreso no existe'),
+});
+
+const parametroIdIngreso = { ...parametroId, description: 'Id del ingreso' };
+
+const entradaIngreso = {
+  pedidoId: 8,
+  remision: 'FV-10234',
+  observaciones: 'Llegó una caja golpeada',
+  lineas: [{ productoId: 15, cantidadRecibida: 12 }],
+};
+
 // ---------- Descuentos (T41) ----------
 
 const descuentoEjemplo = {
@@ -374,6 +414,7 @@ export const openapi = {
     { name: 'Clientes', description: 'Clientes del POS: personas naturales y empresas (T38, §5.9).' },
     { name: 'Proveedores', description: 'Proveedores de la ferretería: personas naturales y empresas, con correo obligatorio (T37, §5.10).' },
     { name: 'Pedidos', description: 'Pedidos de compra a proveedores: borrador, envío por correo, cancelación y cierre (T50, §5.12). Un pedido no suma stock: lo hace el ingreso de mercancía.' },
+    { name: 'Ingresos', description: 'Ingresos de mercancía: el documento que suma al inventario lo que llegó de un pedido, y su anulación (T65, §5.13).' },
     { name: 'Descuentos', description: 'Descuentos parametrizables y tope máximo (T41, §5.8).' },
     { name: 'Ventas', description: 'Ventas del POS (T48, §5.11). Requieren `ventas:crear`.' },
     { name: 'Actividad', description: 'Actividad reciente del Dashboard. Requiere sesión y `dashboard:ver`.' },
@@ -1299,6 +1340,119 @@ export const openapi = {
       },
     },
 
+    // ----- Ingresos de mercancía (T65) -----
+    '/api/ingresos': {
+      get: {
+        tags: ['Ingresos'],
+        summary: 'Listar ingresos de mercancía',
+        description:
+          'Requiere `ingresos:ver` (administrador y empleado). Del más reciente al más antiguo. Trae el encabezado de cada ingreso, sin las líneas (para eso, `GET /api/ingresos/{id}`). `desde` y `hasta` se cuentan en hora de Colombia.',
+        security: conSesion,
+        parameters: [
+          { name: 'pedidoId', in: 'query', schema: { type: 'integer', minimum: 1 } },
+          { name: 'proveedorId', in: 'query', schema: { type: 'integer', minimum: 1 } },
+          { name: 'estado', in: 'query', schema: { type: 'string', enum: ['registrado', 'anulado'] } },
+          { name: 'desde', in: 'query', description: 'Fecha mínima, AAAA-MM-DD', schema: { type: 'string', format: 'date' } },
+          { name: 'hasta', in: 'query', description: 'Fecha máxima, AAAA-MM-DD', schema: { type: 'string', format: 'date' } },
+          { name: 'pagina', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+          { name: 'limite', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+        ],
+        responses: {
+          200: json('Lista de ingresos', ref('ListaIngresos'), {
+            data: [ingresoEncabezadoEjemplo],
+            meta: { total: 1, pagina: 1, limite: 20, totalPaginas: 1 },
+          }),
+          400: error('Algún parámetro es inválido', {
+            'Estado inválido': validacion([{ campo: 'estado', mensaje: 'Debe ser uno de: registrado, anulado' }]),
+            'Fecha inválida': validacion([{ campo: 'desde', mensaje: 'Debe ser una fecha con el formato AAAA-MM-DD' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+        },
+      },
+      post: {
+        tags: ['Ingresos'],
+        summary: 'Registrar un ingreso de mercancía',
+        description:
+          'Requiere `ingresos:crear` (administrador y empleado). Recibe mercancía de un pedido **enviado** o **recibido parcial**: en una sola transacción suma al stock **solo lo recibido**, registra los movimientos de entrada con el número del documento (`I-000001`), actualiza el pedido (`recibido_parcial` si falta algo, `recibido` si llegó todo) y registra la actividad. La recepción puede ser total o parcial. Las líneas con cantidad 0 quedan en el documento como constancia de lo que no llegó, pero al menos una debe traer algo. Ninguna cantidad puede superar lo pendiente de ese producto.',
+        security: conSesion,
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: ref('IngresoEntrada'), example: entradaIngreso } },
+        },
+        responses: {
+          201: json('Ingreso registrado', ref('RespuestaIngreso'), { data: ingresoEjemplo }),
+          400: error('Campos inválidos o cantidades que no corresponden', {
+            'Sin productos': validacion([{ campo: 'lineas', mensaje: 'Debe incluir al menos un producto' }]),
+            'Todo en cero': validacion([{ campo: 'lineas', mensaje: 'Al menos un producto debe tener una cantidad recibida mayor que 0' }]),
+            'Más de lo pendiente': validacion([{ campo: 'lineas[0].cantidadRecibida', mensaje: 'Solo quedan 8 por recibir de "Martillo de uña 16 oz"' }]),
+            'Producto ajeno al pedido': validacion([{ campo: 'lineas[0].productoId', mensaje: 'Este producto no pertenece al pedido' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: error('El pedido no existe', {
+            'Pedido inexistente': cuerpoError('NO_ENCONTRADO', 'El pedido no existe'),
+          }),
+          409: transicionPedido('Pedido que no recibe mercancía', 'Solo se puede recibir mercancía de un pedido enviado o recibido parcial'),
+        },
+      },
+    },
+
+    '/api/ingresos/{id}': {
+      get: {
+        tags: ['Ingresos'],
+        summary: 'Documento de un ingreso',
+        description:
+          'Requiere `ingresos:ver`. El documento completo con sus líneas, listo para imprimir en hoja carta. Cada línea guarda una copia del nombre del producto, lo pedido, lo pendiente antes de este ingreso y lo recibido. Es un documento interno, sin validez fiscal.',
+        security: conSesion,
+        parameters: [parametroIdIngreso],
+        responses: {
+          200: json('El ingreso', ref('RespuestaIngreso'), { data: ingresoEjemplo }),
+          400: error('El id no es un entero positivo', { 'Id inválido': idInvalido }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: ingresoNoEncontrado,
+        },
+      },
+    },
+
+    '/api/ingresos/{id}/anular': {
+      post: {
+        tags: ['Ingresos'],
+        summary: 'Anular un ingreso',
+        description:
+          'Requiere `ingresos:anular` (solo administradores), con motivo obligatorio de 5 a 255 caracteres. En una sola transacción: baja del stock lo que había subido, registra los movimientos de salida y la actividad, marca el ingreso como `anulado` y **recalcula el estado del pedido** con los ingresos que queden vigentes: sin ingresos vuelve a `enviado`, con algo pendiente queda `recibido_parcial`, y un pedido cerrado con lo recibido se reabre. Si alguna unidad ya se vendió y el stock quedaría negativo, no cambia nada y responde `409 STOCK_INSUFICIENTE`.',
+        security: conSesion,
+        parameters: [parametroIdIngreso],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: ref('MotivoAnulacion'), example: { motivo: 'Se registró en el pedido equivocado' } } },
+        },
+        responses: {
+          200: json('Ingreso anulado', ref('RespuestaIngreso'), { data: ingresoAnuladoEjemplo }),
+          400: error('Motivo inválido o id inválido', {
+            'Id inválido': idInvalido,
+            'Motivo corto': validacion([{ campo: 'motivo', mensaje: 'Debe tener entre 5 y 255 caracteres' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: ingresoNoEncontrado,
+          409: error('El ingreso ya está anulado o el stock no alcanza para anularlo', {
+            'Ya anulado': cuerpoError('TRANSICION_INVALIDA', 'El ingreso ya está anulado'),
+            'Stock insuficiente': {
+              error: {
+                codigo: 'STOCK_INSUFICIENTE',
+                mensaje: 'No hay stock suficiente para un producto',
+                detalles: [
+                  { campo: 'lineas.15', productoId: 15, nombre: 'Martillo de uña 16 oz', disponible: 5, solicitado: 12, mensaje: 'Solo hay 5 unidades' },
+                ],
+              },
+            },
+          }),
+        },
+      },
+    },
+
     '/api/parametros/descuento-maximo': {
       get: {
         tags: ['Descuentos'],
@@ -1441,6 +1595,42 @@ export const openapi = {
           403: sinPermiso,
           404: error('La venta no existe (o es de otro vendedor)', {
             'No existe': cuerpoError('NO_ENCONTRADO', 'La venta no existe'),
+          }),
+        },
+      },
+    },
+
+    '/api/ventas/{id}/anular': {
+      post: {
+        tags: ['Ventas'],
+        summary: 'Anular una venta',
+        description:
+          'Requiere `ventas:anular` (solo administradores), con motivo obligatorio de 5 a 255 caracteres. Anula **la venta completa**, en cualquier fecha. En una sola transacción: devuelve al stock las cantidades de cada línea (también las de un producto inactivo, sumándolas al stock actual), registra los movimientos de entrada con el número de la venta y la actividad, y marca la venta como `anulada` con quién, cuándo y por qué. **La venta no se borra**: queda en el historial con la marca ANULADA, también en la tirilla reimpresa, y deja de contar en los totales y en el ranking. Una venta ya anulada no se anula de nuevo.',
+        security: conSesion,
+        parameters: [{ ...parametroId, description: 'Id de la venta' }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: ref('MotivoAnulacion'), example: { motivo: 'Producto equivocado' } } },
+        },
+        responses: {
+          200: json('Venta anulada', ref('RespuestaVenta'), {
+            data: {
+              ...ventaEjemplo,
+              estado: 'anulada',
+              anulacion: { por: { id: 1, nombre: 'Carlos Zapata' }, en: '2026-11-22T11:00:00.000Z', motivo: 'Producto equivocado' },
+            },
+          }),
+          400: error('Motivo inválido o id inválido', {
+            'Id inválido': idInvalido,
+            'Motivo corto': validacion([{ campo: 'motivo', mensaje: 'Debe tener entre 5 y 255 caracteres' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: error('La venta no existe', {
+            'No existe': cuerpoError('NO_ENCONTRADO', 'La venta no existe'),
+          }),
+          409: error('La venta ya estaba anulada', {
+            'Ya anulada': cuerpoError('TRANSICION_INVALIDA', 'La venta ya está anulada'),
           }),
         },
       },
@@ -2038,6 +2228,82 @@ export const openapi = {
         type: 'object',
         properties: {
           data: { type: 'array', items: ref('Cliente') },
+          meta: ref('Meta'),
+        },
+      },
+
+      IngresoLinea: {
+        type: 'object',
+        properties: {
+          productoId: { type: 'integer' },
+          nombre: { type: 'string', description: 'Copia del nombre del producto al recibir' },
+          cantidadPedida: { type: 'integer', description: 'Lo que decía el pedido' },
+          pendienteAntes: { type: 'integer', description: 'Lo que faltaba por recibir antes de este ingreso' },
+          cantidadRecibida: { type: 'integer', description: 'Lo que llegó en este ingreso (puede ser 0)' },
+        },
+      },
+
+      Ingreso: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' },
+          numero: { type: 'string', example: 'I-000005' },
+          pedido: { type: 'object', properties: { id: { type: 'integer' }, numero: { type: 'string' } } },
+          proveedor: { type: 'object', properties: { id: { type: 'integer' }, nombre: { type: 'string' } } },
+          recibidoPor: { type: 'object', properties: { id: { type: 'integer' }, nombre: { type: 'string' } } },
+          remision: { type: 'string', nullable: true, description: 'Número de remisión o factura del proveedor' },
+          observaciones: { type: 'string', nullable: true },
+          estado: { type: 'string', enum: ['registrado', 'anulado'] },
+          lineas: { type: 'array', items: ref('IngresoLinea'), description: 'Solo en el detalle y al registrar; el listado no las trae' },
+          creadoEn: { type: 'string', format: 'date-time' },
+          anulacion: {
+            type: 'object',
+            nullable: true,
+            description: 'null mientras el ingreso está registrado',
+            properties: {
+              por: { type: 'object', properties: { id: { type: 'integer' }, nombre: { type: 'string' } } },
+              en: { type: 'string', format: 'date-time' },
+              motivo: { type: 'string' },
+            },
+          },
+        },
+      },
+
+      IngresoEntrada: {
+        type: 'object',
+        required: ['pedidoId', 'lineas'],
+        properties: {
+          pedidoId: { type: 'integer', minimum: 1, description: 'Un pedido enviado o recibido parcial' },
+          remision: { type: 'string', maxLength: 60, description: 'Opcional' },
+          observaciones: { type: 'string', maxLength: 500, description: 'Opcional' },
+          lineas: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 100,
+            items: {
+              type: 'object',
+              required: ['productoId', 'cantidadRecibida'],
+              properties: {
+                productoId: { type: 'integer', minimum: 1, description: 'Debe ser un producto del pedido, sin repetir' },
+                cantidadRecibida: { type: 'integer', minimum: 0, maximum: 100000, description: 'No puede superar lo pendiente de ese producto' },
+              },
+            },
+          },
+        },
+      },
+
+      MotivoAnulacion: {
+        type: 'object',
+        required: ['motivo'],
+        properties: { motivo: { type: 'string', minLength: 5, maxLength: 255 } },
+      },
+
+      RespuestaIngreso: { type: 'object', properties: { data: ref('Ingreso') } },
+
+      ListaIngresos: {
+        type: 'object',
+        properties: {
+          data: { type: 'array', items: ref('Ingreso') },
           meta: ref('Meta'),
         },
       },

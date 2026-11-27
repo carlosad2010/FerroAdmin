@@ -429,3 +429,62 @@ export const registrarVenta = async (
 
     return leerVentaCompleta(cliente, ventaId);
   });
+
+// ---------- Anular una venta (T49) ----------
+
+/**
+ * POST /api/ventas/:id/anular. Anula la venta COMPLETA, en cualquier fecha: devuelve al stock lo
+ * vendido en cada línea, deja los movimientos de entrada y marca la venta como anulada (quién,
+ * cuándo y por qué). La venta no se borra: sigue en el historial con la marca ANULADA.
+ * Un producto inactivo también recibe su stock de vuelta.
+ */
+export const anularVenta = async (id, { motivo }, { usuarioId }) =>
+  enTransaccion(async (cliente) => {
+    // FOR UPDATE: dos administradores anulando la misma venta a la vez se atienden uno después del otro.
+    const venta = await cliente.query('SELECT numero, estado, total FROM ventas WHERE id = $1 FOR UPDATE', [id]);
+    if (venta.rows.length === 0) throw ventaNoEncontrada();
+    const { numero, estado, total } = venta.rows[0];
+    if (estado === 'anulada') throw new ErrorApi(409, 'TRANSICION_INVALIDA', 'La venta ya está anulada');
+
+    // Lo vendido, sumado por producto.
+    const lineas = await cliente.query(
+      `SELECT producto_id, SUM(cantidad)::int AS cantidad
+       FROM ventas_detalle WHERE venta_id = $1 GROUP BY producto_id ORDER BY producto_id`,
+      [id]
+    );
+
+    // Se bloquean los productos en orden de id, igual que al vender, para que dos operaciones a la vez no se esperen en círculo.
+    await cliente.query(
+      'SELECT id FROM productos WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE',
+      [lineas.rows.map((linea) => linea.producto_id)]
+    );
+
+    for (const linea of lineas.rows) {
+      await cliente.query(
+        'UPDATE productos SET stock = stock + $1, actualizado_en = now() WHERE id = $2',
+        [linea.cantidad, linea.producto_id]
+      );
+      // ENTRADA con la cantidad en positivo: el tipo dice la dirección. La referencia es el número de la venta.
+      await cliente.query(
+        `INSERT INTO movimientos_inventario (producto_id, usuario_id, tipo_movimiento, cantidad, motivo, referencia)
+         VALUES ($1, $2, 'ENTRADA', $3, $4, $5)`,
+        [linea.producto_id, usuarioId, linea.cantidad, `Anulación de la venta ${numero}`, numero]
+      );
+    }
+
+    await cliente.query(
+      `UPDATE ventas SET estado = 'anulada', anulada_por = $1, anulada_en = now(), motivo_anulacion = $2
+       WHERE id = $3`,
+      [usuarioId, motivo, id]
+    );
+    await registrarActividad(
+      {
+        usuarioId,
+        tipo: 'venta_anulada',
+        descripcion: `Anuló la venta ${numero} por ${formatoPesos.format(Number(total))}.`,
+      },
+      cliente
+    );
+
+    return leerVentaCompleta(cliente, id);
+  });

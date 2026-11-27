@@ -207,6 +207,8 @@
   font-variant-numeric: tabular-nums;
 }
 
+.indicador-detalle { margin: 0; font-size: var(--texto-sm); color: var(--color-texto-suave); }
+.indicador-detalle-alerta { color: var(--color-error-texto); font-weight: 600; }
 /* --- Secciones del panel ------------------------------------------------- */
 
 .panel-columnas { display: grid; gap: var(--espacio-4); align-items: start; }
@@ -241,7 +243,8 @@
   grid-template-columns: 1fr;
 }
 
-.herramientas-clientes {
+.herramientas-clientes,
+.herramientas-proveedores {
   grid-template-columns: 1fr;
 }
 
@@ -373,7 +376,8 @@
   .herramientas { grid-template-columns: 1fr 14rem; }
   .herramientas-gestion { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .herramientas-descuentos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .herramientas-clientes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .herramientas-clientes,
+  .herramientas-proveedores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .app-superior,
   .app-lateral { padding-inline: var(--espacio-4); }
   .app-contenido { padding: var(--espacio-5) var(--espacio-4); }
@@ -431,3 +435,24 @@
   .app-contenido { padding: var(--espacio-5); }
   .panel-columnas { grid-template-columns: minmax(0, 1fr) 19rem; }
 }
+
+/* T59: actividad reciente del Dashboard */
+.actividad-lista { margin: 0; padding: 0; list-style: none; }
+.actividad-item { display: flex; gap: var(--espacio-3); padding: var(--espacio-2) 0; }
+.actividad-item + .actividad-item { border-top: 1px solid var(--color-borde); }
+
+/* El punto de color indica el tipo de evento; el texto ya dice qué pasó. */
+.actividad-punto {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-top: 0.4rem;
+  background: var(--color-primario);
+  border-radius: 50%;
+}
+.actividad-punto-ok { background: var(--color-exito); }
+.actividad-punto-aviso { background: var(--color-acento); }
+.actividad-punto-error { background: var(--color-error); }
+
+.actividad-texto { margin: 0; overflow-wrap: anywhere; }
+.actividad-meta { margin: 0; font-size: var(--texto-sm); color: var(--color-texto-suave); }
