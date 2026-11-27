@@ -225,6 +225,48 @@ const entradaProveedor = {
   ciudad: 'Bogotá',
 };
 
+// ---------- Pedidos (T50) ----------
+
+const pedidoEjemplo = {
+  id: 8,
+  numero: 'P-000008',
+  proveedor: { id: 4, nombre: 'Distribuidora Andina S.A.S.', correo: 'ventas@andina.com' },
+  estado: 'borrador',
+  notas: 'Entregar en la mañana',
+  lineas: [{ productoId: 15, nombre: 'Martillo de uña 16 oz', cantidad: 20, cantidadRecibida: 0, pendiente: 20 }],
+  correoEnviado: null,
+  creadoPor: { id: 7, nombre: 'Ana Gómez' },
+  enviadoEn: null,
+  creadoEn: '2026-11-21T15:30:00.000Z',
+  actualizadoEn: '2026-11-21T15:30:00.000Z',
+};
+
+const pedidoEnviadoEjemplo = {
+  ...pedidoEjemplo,
+  estado: 'enviado',
+  correoEnviado: true,
+  enviadoEn: '2026-11-21T16:00:00.000Z',
+  actualizadoEn: '2026-11-21T16:00:00.000Z',
+};
+
+const pedidoNoEncontrado = error('El pedido no existe', {
+  'No existe': cuerpoError('NO_ENCONTRADO', 'El pedido no existe'),
+});
+
+const parametroIdPedido = { ...parametroId, description: 'Id del pedido' };
+
+const entradaPedido = {
+  proveedorId: 4,
+  notas: 'Entregar en la mañana',
+  items: [{ productoId: 15, cantidad: 20 }],
+};
+
+// 409 de un cambio de estado que no está permitido (§6.1).
+const transicionPedido = (caso, mensaje) =>
+  error('El pedido no está en un estado que permita esta acción', {
+    [caso]: cuerpoError('TRANSICION_INVALIDA', mensaje),
+  });
+
 // ---------- Descuentos (T41) ----------
 
 const descuentoEjemplo = {
@@ -331,6 +373,7 @@ export const openapi = {
     { name: 'Categorías', description: 'Lista para el formulario y el filtro (§5.4). Requiere sesión.' },
     { name: 'Clientes', description: 'Clientes del POS: personas naturales y empresas (T38, §5.9).' },
     { name: 'Proveedores', description: 'Proveedores de la ferretería: personas naturales y empresas, con correo obligatorio (T37, §5.10).' },
+    { name: 'Pedidos', description: 'Pedidos de compra a proveedores: borrador, envío por correo, cancelación y cierre (T50, §5.12). Un pedido no suma stock: lo hace el ingreso de mercancía.' },
     { name: 'Descuentos', description: 'Descuentos parametrizables y tope máximo (T41, §5.8).' },
     { name: 'Ventas', description: 'Ventas del POS (T48, §5.11). Requieren `ventas:crear`.' },
     { name: 'Actividad', description: 'Actividad reciente del Dashboard. Requiere sesión y `dashboard:ver`.' },
@@ -1090,6 +1133,172 @@ export const openapi = {
       },
     },
 
+    // ----- Pedidos (T50) -----
+    '/api/pedidos': {
+      get: {
+        tags: ['Pedidos'],
+        summary: 'Listar pedidos',
+        description:
+          'Requiere `pedidos:editar` (administrador y empleado). Del más reciente al más antiguo. `buscar` mira el número (P-000008). `desde` y `hasta` se cuentan en hora de Colombia. Cada pedido trae sus líneas.',
+        security: conSesion,
+        parameters: [
+          { name: 'estado', in: 'query', schema: { type: 'string', enum: ['borrador', 'enviado', 'recibido_parcial', 'recibido', 'cancelado'] } },
+          { name: 'proveedorId', in: 'query', schema: { type: 'integer', minimum: 1 } },
+          { name: 'desde', in: 'query', description: 'Fecha de creación mínima, AAAA-MM-DD', schema: { type: 'string', format: 'date' } },
+          { name: 'hasta', in: 'query', description: 'Fecha de creación máxima, AAAA-MM-DD', schema: { type: 'string', format: 'date' } },
+          { name: 'buscar', in: 'query', description: 'Parte del número del pedido', schema: { type: 'string', maxLength: 50 } },
+          { name: 'pagina', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+          { name: 'limite', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+        ],
+        responses: {
+          200: json('Lista de pedidos', ref('ListaPedidos'), {
+            data: [pedidoEjemplo],
+            meta: { total: 1, pagina: 1, limite: 20, totalPaginas: 1 },
+          }),
+          400: error('Algún parámetro es inválido', {
+            'Estado inválido': validacion([{ campo: 'estado', mensaje: 'Debe ser uno de: borrador, enviado, recibido_parcial, recibido, cancelado' }]),
+            'Fecha inválida': validacion([{ campo: 'desde', mensaje: 'Debe ser una fecha con el formato AAAA-MM-DD' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+        },
+      },
+      post: {
+        tags: ['Pedidos'],
+        summary: 'Crear un pedido (borrador)',
+        description:
+          'Requiere `pedidos:editar`. Nace como **borrador**, con número `P-000001`. No suma stock. Para sugerir productos use `GET /api/productos?estado=bajo&proveedorId=<id>`. Máximo 100 productos por pedido y 100.000 unidades por producto.',
+        security: conSesion,
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: ref('PedidoEntrada'), example: entradaPedido } },
+        },
+        responses: {
+          201: json('Pedido creado', ref('RespuestaPedido'), { data: pedidoEjemplo }),
+          400: error('Campos inválidos, proveedor o producto inactivo', {
+            'Sin productos': validacion([{ campo: 'items', mensaje: 'Debe incluir al menos un producto' }]),
+            'Cantidad inválida': validacion([{ campo: 'items[0].cantidad', mensaje: 'Debe ser un número entero entre 1 y 100000' }]),
+            'Producto repetido': validacion([{ campo: 'items[1].productoId', mensaje: 'Este producto está repetido en el pedido' }]),
+            'Proveedor inactivo': validacion([{ campo: 'proveedorId', mensaje: 'El proveedor está inactivo' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: error('El proveedor o un producto no existen', {
+            'Proveedor inexistente': cuerpoError('NO_ENCONTRADO', 'El proveedor no existe'),
+            'Producto inexistente': cuerpoError('NO_ENCONTRADO', 'El producto 999 no existe'),
+          }),
+        },
+      },
+    },
+
+    '/api/pedidos/{id}': {
+      get: {
+        tags: ['Pedidos'],
+        summary: 'Detalle de un pedido',
+        description:
+          'Requiere `pedidos:editar`. Cada línea trae `cantidad` (pedida), `cantidadRecibida` y `pendiente`. Lo recibido **se calcula** con los ingresos que no están anulados. Cuando el pedido está `recibido`, el pendiente se muestra en 0 (se descartó al cerrarlo).',
+        security: conSesion,
+        parameters: [parametroIdPedido],
+        responses: {
+          200: json('El pedido', ref('RespuestaPedido'), { data: pedidoEjemplo }),
+          400: error('El id no es un entero positivo', { 'Id inválido': idInvalido }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: pedidoNoEncontrado,
+        },
+      },
+      put: {
+        tags: ['Pedidos'],
+        summary: 'Editar un borrador',
+        description: 'Requiere `pedidos:editar`. Reemplaza `proveedorId`, `notas` e `items`. **Solo un borrador se puede editar.**',
+        security: conSesion,
+        parameters: [parametroIdPedido],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: ref('PedidoEntrada'), example: { ...entradaPedido, notas: 'Entregar después de las 2 p. m.' } } },
+        },
+        responses: {
+          200: json('Borrador actualizado', ref('RespuestaPedido'), { data: { ...pedidoEjemplo, notas: 'Entregar después de las 2 p. m.' } }),
+          400: error('Campos inválidos o id inválido', {
+            'Id inválido': idInvalido,
+            'Sin productos': validacion([{ campo: 'items', mensaje: 'Debe incluir al menos un producto' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: pedidoNoEncontrado,
+          409: transicionPedido('Ya no es un borrador', 'Solo se puede editar un pedido en borrador'),
+        },
+      },
+    },
+
+    '/api/pedidos/{id}/enviar': {
+      post: {
+        tags: ['Pedidos'],
+        summary: 'Enviar el pedido al proveedor',
+        description:
+          'Requiere `pedidos:enviar` (solo administradores). Sin cuerpo. Pasa de `borrador` a `enviado` y manda el correo al proveedor (número del pedido, datos de la ferretería, productos y cantidades, y notas; **sin precios de compra**). El servidor espera la respuesta del servidor de correo: si falla, el pedido queda `enviado` con `correoEnviado: false` y el error se registra. **Se puede reenviar** llamando de nuevo mientras `correoEnviado` sea `false`.',
+        security: conSesion,
+        parameters: [parametroIdPedido],
+        responses: {
+          200: json('Pedido enviado (o correo reenviado)', ref('RespuestaPedido'), { data: pedidoEnviadoEjemplo }),
+          400: error('Id inválido o proveedor inactivo', {
+            'Id inválido': idInvalido,
+            'Proveedor inactivo': validacion([{ campo: 'proveedorId', mensaje: 'El proveedor está inactivo' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: pedidoNoEncontrado,
+          409: transicionPedido('Ya se envió', 'El correo de este pedido ya se envió'),
+        },
+      },
+    },
+
+    '/api/pedidos/{id}/cancelar': {
+      post: {
+        tags: ['Pedidos'],
+        summary: 'Cancelar un pedido',
+        description: 'Requiere `pedidos:cancelar` (solo administradores). Sin cuerpo. Se puede cancelar un pedido `borrador` o `enviado` (este último, sin ingresos vigentes).',
+        security: conSesion,
+        parameters: [parametroIdPedido],
+        responses: {
+          200: json('Pedido cancelado', ref('RespuestaPedido'), { data: { ...pedidoEnviadoEjemplo, estado: 'cancelado' } }),
+          400: error('El id no es un entero positivo', { 'Id inválido': idInvalido }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: pedidoNoEncontrado,
+          409: error('El pedido no se puede cancelar', {
+            'Estado no permitido': cuerpoError('TRANSICION_INVALIDA', 'Solo se puede cancelar un pedido en borrador o enviado'),
+            'Con ingresos': cuerpoError('TRANSICION_INVALIDA', 'No se puede cancelar: el pedido ya tiene ingresos registrados'),
+          }),
+        },
+      },
+    },
+
+    '/api/pedidos/{id}/cerrar': {
+      post: {
+        tags: ['Pedidos'],
+        summary: 'Cerrar un pedido con lo recibido',
+        description:
+          'Requiere `pedidos:cancelar` (solo administradores). Sin cuerpo. Un pedido `recibido_parcial` que no se va a completar pasa a `recibido`, **descartando lo pendiente**.',
+        security: conSesion,
+        parameters: [parametroIdPedido],
+        responses: {
+          200: json('Pedido cerrado', ref('RespuestaPedido'), {
+            data: {
+              ...pedidoEnviadoEjemplo,
+              estado: 'recibido',
+              lineas: [{ productoId: 15, nombre: 'Martillo de uña 16 oz', cantidad: 20, cantidadRecibida: 12, pendiente: 0 }],
+            },
+          }),
+          400: error('El id no es un entero positivo', { 'Id inválido': idInvalido }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: pedidoNoEncontrado,
+          409: transicionPedido('No es recibido parcial', 'Solo se puede cerrar un pedido recibido parcial'),
+        },
+      },
+    },
+
     '/api/parametros/descuento-maximo': {
       get: {
         tags: ['Descuentos'],
@@ -1829,6 +2038,70 @@ export const openapi = {
         type: 'object',
         properties: {
           data: { type: 'array', items: ref('Cliente') },
+          meta: ref('Meta'),
+        },
+      },
+
+      PedidoLinea: {
+        type: 'object',
+        properties: {
+          productoId: { type: 'integer' },
+          nombre: { type: 'string' },
+          cantidad: { type: 'integer', description: 'Unidades pedidas' },
+          cantidadRecibida: { type: 'integer', description: 'Se calcula con los ingresos que no están anulados' },
+          pendiente: { type: 'integer', description: 'Lo que falta por recibir. En un pedido `recibido` es 0 (se descartó al cerrarlo)' },
+        },
+      },
+
+      Pedido: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' },
+          numero: { type: 'string', example: 'P-000008' },
+          proveedor: {
+            type: 'object',
+            properties: { id: { type: 'integer' }, nombre: { type: 'string' }, correo: { type: 'string' } },
+          },
+          estado: { type: 'string', enum: ['borrador', 'enviado', 'recibido_parcial', 'recibido', 'cancelado'] },
+          notas: { type: 'string', nullable: true },
+          lineas: { type: 'array', items: ref('PedidoLinea') },
+          correoEnviado: { type: 'boolean', nullable: true, description: 'null mientras es borrador; false si el correo falló (se puede reenviar)' },
+          creadoPor: { type: 'object', properties: { id: { type: 'integer' }, nombre: { type: 'string' } } },
+          enviadoEn: { type: 'string', format: 'date-time', nullable: true },
+          creadoEn: { type: 'string', format: 'date-time' },
+          actualizadoEn: { type: 'string', format: 'date-time' },
+        },
+      },
+
+      PedidoEntrada: {
+        type: 'object',
+        required: ['proveedorId', 'items'],
+        properties: {
+          proveedorId: { type: 'integer', minimum: 1, description: 'Un proveedor activo' },
+          notas: { type: 'string', maxLength: 500, nullable: true },
+          items: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 100,
+            description: 'Un producto activo por línea, sin repetir',
+            items: {
+              type: 'object',
+              required: ['productoId', 'cantidad'],
+              properties: {
+                productoId: { type: 'integer', minimum: 1 },
+                cantidad: { type: 'integer', minimum: 1, maximum: 100000 },
+              },
+            },
+          },
+        },
+      },
+
+      RespuestaPedido: { type: 'object', properties: { data: ref('Pedido') } },
+
+      ListaPedidos: {
+        type: 'object',
+        properties: {
+          data: { type: 'array', items: ref('Pedido') },
           meta: ref('Meta'),
         },
       },
