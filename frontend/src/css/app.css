@@ -207,6 +207,8 @@
   font-variant-numeric: tabular-nums;
 }
 
+.indicador-detalle { margin: 0; font-size: var(--texto-sm); color: var(--color-texto-suave); }
+.indicador-detalle-alerta { color: var(--color-error-texto); font-weight: 600; }
 /* --- Secciones del panel ------------------------------------------------- */
 
 .panel-columnas { display: grid; gap: var(--espacio-4); align-items: start; }
