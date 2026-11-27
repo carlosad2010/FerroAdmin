@@ -22,4 +22,8 @@
   <symbol id="i-ojo-tachado" viewBox="0 0 24 24"><path d="M9.9 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4M6.6 6.9C4 8.6 2.5 12 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4.4-1.1M9.9 9.9a3 3 0 0 0 4.2 4.2M3.5 3.5l17 17"/></symbol>
   <!-- Logo provisional: cubo isométrico en tres tonos de ámbar -->
   <symbol id="logo" viewBox="0 0 40 40"><path d="M20 3.5 34.5 12 20 20.5 5.5 12Z" fill="var(--color-acento)"/><path d="M5.5 12 20 20.5V37L5.5 28.5Z" fill="var(--cubo-acento-izquierda)"/><path d="M34.5 12V28.5L20 37V20.5Z" fill="var(--cubo-acento-derecha)"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></symbol>
+  <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-pedido" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16" rx="1.5"/><path d="M9 3.5h6v2.5H9ZM8.5 10.5h7M8.5 14h7M8.5 17.5h4"/></symbol>
+  <symbol id="i-porcentaje" viewBox="0 0 24 24"><path d="m18.5 5.5-13 13"/><circle cx="7" cy="7" r="2.25"/><circle cx="17" cy="17" r="2.25"/></symbol>
 </svg>
