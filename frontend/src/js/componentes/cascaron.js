@@ -10,14 +10,21 @@ import { activarCampana } from './campana.js';
 //
 // El menú solo muestra lo que el usuario puede abrir, con los permisos de
 // GET /api/auth/me. La seguridad real la pone el servidor.
-// El menú móvil deslizante (botón ☰, foco atrapado, Esc) es la T34.
+//
+// T34: en pantallas de menos de 1024 px el menú es un panel deslizante que se
+// abre con el botón ☰ de la barra superior (foco atrapado, Esc o tocar fuera
+// para cerrar, botones de 44 px). Desde 1024 px es el menú lateral fijo.
 
 // Grupos del menú en el orden del §1.2. Cada pantalla nueva se agrega aquí
-// cuando exista (ventas, pedidos, clientes, proveedores, ingresos, descuentos…).
+// cuando exista (ventas, ingresos…).
 const MENU = [
   {
     grupo: 'General',
     opciones: [{ ruta: '/dashboard', texto: 'Dashboard', icono: 'i-panel', permiso: 'dashboard:ver' }],
+  },
+  {
+    grupo: 'Operación',
+    opciones: [{ ruta: '/pedidos', texto: 'Pedidos', icono: 'i-pedido', permiso: 'pedidos:editar' }],
   },
   {
     grupo: 'Inventario',
@@ -37,7 +44,10 @@ const MENU = [
 
   {
     grupo: 'Administración',
-    opciones: [{ ruta: '/gestion', texto: 'Gestión', icono: 'i-usuario', permiso: 'usuarios:gestionar' }],
+    opciones: [
+      { ruta: '/gestion', texto: 'Gestión', icono: 'i-usuario', permiso: 'usuarios:gestionar' },
+      { ruta: '/gestion/descuentos', texto: 'Descuentos', icono: 'i-porcentaje', permiso: 'descuentos:gestionar' },
+    ],
   },
 ];
 
@@ -97,19 +107,27 @@ const buscadorHtml = (buscador) =>
  */
 export const cascaronHtml = ({ usuario, rutaActual, buscador = null, contenido }) => `
   <div class="app">
-    <aside class="app-lateral">
-      <a class="marca" href="#/dashboard">
-        <svg class="marca-logo" aria-hidden="true" focusable="false"><use href="/iconos.svg#logo" /></svg>
-        <span><span class="marca-nombre">FerroAdmin</span><span class="marca-lema">Gestión de inventario</span></span>
-      </a>
+    <aside class="app-lateral" id="menu-lateral" aria-label="Menú">
+      <div class="app-lateral-cabecera">
+        <a class="marca" href="#/dashboard">
+          <svg class="marca-logo" aria-hidden="true" focusable="false"><use href="/iconos.svg#logo" /></svg>
+          <span><span class="marca-nombre">FerroAdmin</span><span class="marca-lema">Gestión de inventario</span></span>
+        </a>
+        <button class="app-menu-cerrar" type="button" aria-label="Cerrar menú">${icono('i-cerrar')}</button>
+      </div>
       <nav aria-label="Principal">
         <ul class="app-nav">${menuHtml(usuario, rutaActual)}</ul>
       </nav>
       <button class="app-salir" type="button" id="btn-salir">${icono('i-salir')}Cerrar sesión</button>
     </aside>
+    <div class="app-menu-fondo" hidden></div>
 
     <div class="app-principal">
       <header class="app-superior">
+        <button class="app-menu-boton" type="button" aria-controls="menu-lateral" aria-expanded="false" aria-label="Abrir menú">${icono('i-menu')}</button>
+        <a class="app-marca-superior" href="#/dashboard" aria-label="FerroAdmin, ir al Dashboard">
+          <svg class="marca-logo" aria-hidden="true" focusable="false"><use href="/iconos.svg#logo" /></svg>
+        </a>
         ${buscadorHtml(buscador)}
         ${puede(usuario, 'dashboard:ver') ? '<div data-alertas></div>' : ''}
         <div class="app-usuario">
@@ -131,4 +149,90 @@ export const activarCascaron = (raiz) => {
   raiz.querySelector('#btn-salir')?.addEventListener('click', cerrarSesion);
   activarMenuCuenta(raiz);
   activarCampana(raiz);
+  activarMenuMovil(raiz);
 };
+
+// ---------- Menú móvil (T34) ----------
+
+// Por debajo de este ancho el menú es un panel deslizante (igual que en app.css).
+const ESCRITORIO = window.matchMedia('(min-width: 1024px)');
+
+// Lo que puede recibir el foco dentro del panel, para atraparlo ahí.
+const ENFOCABLES = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
+
+// Si la pantalla anterior dejó el panel abierto (por ejemplo, al cambiar de
+// ruta desde el menú), esta función deja la página como nueva.
+let limpiarMenuAnterior = () => {};
+
+function activarMenuMovil(raiz) {
+  limpiarMenuAnterior();
+
+  const panel = raiz.querySelector('#menu-lateral');
+  const boton = raiz.querySelector('.app-menu-boton');
+  const botonCerrar = raiz.querySelector('.app-menu-cerrar');
+  const fondo = raiz.querySelector('.app-menu-fondo');
+  if (!panel || !boton) return;
+
+  const abierto = () => panel.classList.contains('abierto');
+
+  const abrir = () => {
+    panel.classList.add('abierto');
+    fondo.hidden = false;
+    boton.setAttribute('aria-expanded', 'true');
+    document.documentElement.classList.add('menu-abierto'); // la página de atrás no se desplaza
+    (panel.querySelector('[aria-current="page"]') ?? botonCerrar).focus();
+  };
+
+  const cerrar = (devolverFoco = true) => {
+    if (!abierto()) return;
+    panel.classList.remove('abierto');
+    fondo.hidden = true;
+    boton.setAttribute('aria-expanded', 'false');
+    document.documentElement.classList.remove('menu-abierto');
+    if (devolverFoco) boton.focus();
+  };
+
+  boton.addEventListener('click', abrir);
+  botonCerrar.addEventListener('click', () => cerrar());
+  fondo.addEventListener('click', () => cerrar());
+
+  // Elegir una opción cierra el panel (aunque sea la pantalla en la que ya está).
+  panel.querySelectorAll('nav a, .marca').forEach((enlace) => enlace.addEventListener('click', () => cerrar(false)));
+
+  panel.addEventListener('keydown', (evento) => {
+    if (!abierto()) return;
+    if (evento.key === 'Escape') {
+      cerrar();
+      return;
+    }
+    if (evento.key !== 'Tab') return;
+
+    // Foco atrapado: del último elemento vuelve al primero y al revés.
+    const enfocables = [...panel.querySelectorAll(ENFOCABLES)].filter((el) => el.offsetParent !== null);
+    const primero = enfocables[0];
+    const ultimo = enfocables[enfocables.length - 1];
+    if (evento.shiftKey && document.activeElement === primero) {
+      evento.preventDefault();
+      ultimo.focus();
+    } else if (!evento.shiftKey && document.activeElement === ultimo) {
+      evento.preventDefault();
+      primero.focus();
+    }
+  });
+
+  // Si la ventana crece hasta escritorio con el panel abierto, se cierra.
+  const alCambiarAncho = (evento) => {
+    if (evento.matches) cerrar(false);
+  };
+  ESCRITORIO.addEventListener('change', alCambiarAncho);
+
+  // Al salir de esta pantalla (otra ruta, cerrar sesión), el panel no queda abierto.
+  const alCambiarRuta = () => cerrar(false);
+  window.addEventListener('hashchange', alCambiarRuta);
+
+  limpiarMenuAnterior = () => {
+    document.documentElement.classList.remove('menu-abierto');
+    ESCRITORIO.removeEventListener('change', alCambiarAncho);
+    window.removeEventListener('hashchange', alCambiarRuta);
+  };
+}

@@ -23,7 +23,7 @@ const esPantallaActual = () => location.hash.split('?')[0] === '#/gestion/descue
 const plantilla = (usuario) =>
   cascaronHtml({
     usuario,
-    rutaActual: '/gestion',
+    rutaActual: '/gestion/descuentos', // T34: Descuentos tiene su propia opción en el menú
     buscador: {
       etiqueta: 'Buscar descuento',
       placeholder: 'Buscar descuento',

@@ -11,25 +11,84 @@
 
 /* --- Barra lateral ------------------------------------------------------- */
 
+/* T34: hasta 1023 px el menú es un panel deslizante (drawer) que se abre con
+   el botón ☰ de la barra superior. Cerrado queda fuera de la pantalla y con
+   visibility: hidden, para que el teclado y los lectores de pantalla no lo
+   recorran. Desde 1024 px es la columna fija (ver más abajo). */
 .app-lateral {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 50;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--espacio-2) var(--espacio-3);
-  padding: var(--espacio-2) var(--espacio-3);
+  flex-direction: column;
+  gap: var(--espacio-5);
+  width: min(18rem, 85vw);
+  padding: var(--espacio-4) var(--espacio-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   color: var(--color-lateral-texto);
   background: var(--color-lateral);
+  box-shadow: var(--sombra-lg);
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform 0.25s ease, visibility 0s linear 0.25s;
 }
 
-.app-lateral .marca-lema { display: none; }
-.app-lateral .marca-nombre { font-size: var(--texto-lg); }
-.app-lateral .marca-logo { width: 2rem; height: 2rem; }
+.app-lateral.abierto {
+  transform: none;
+  visibility: visible;
+  transition: transform 0.25s ease;
+}
 
-.app-lateral > nav { order: 3; flex-basis: 100%; overflow-x: auto; }
+/* Fondo oscuro detrás del panel: tocarlo cierra el menú */
+.app-menu-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--color-primario) 55%, transparent);
+}
+.app-menu-fondo[hidden] { display: none; }
+
+/* Con el panel abierto, la página de atrás no se desplaza */
+html.menu-abierto { overflow: hidden; }
+
+.app-lateral-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-2);
+}
+.app-lateral .marca { padding-inline: var(--espacio-2); }
+.app-lateral .marca-nombre { font-size: var(--texto-xl); }
+.app-lateral .marca-logo { width: 2.5rem; height: 2.5rem; }
+
+/* Botones ☰ y X: 44 px de área táctil (§1.2) */
+.app-menu-boton,
+.app-menu-cerrar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--alto-control);
+  height: var(--alto-control);
+  padding: 0;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radio-md);
+  cursor: pointer;
+}
+.app-menu-boton { color: var(--color-texto); }
+.app-menu-boton:hover { background: var(--color-fondo-hundido); }
+.app-menu-cerrar { color: var(--color-lateral-texto); }
+.app-menu-cerrar:hover { background: var(--color-lateral-activo); }
+
+/* Logo pequeño en la barra superior (solo en celular y tablet) */
+.app-marca-superior { display: inline-flex; flex: none; }
+.app-marca-superior .marca-logo { width: 2rem; height: 2rem; }
 
 .app-nav {
   display: flex;
-  flex-wrap: nowrap;
+  flex-direction: column;
   gap: var(--espacio-1);
   margin: 0;
   padding: 0;
@@ -57,12 +116,21 @@
 .app-nav a[aria-current="page"] { background: var(--color-lateral-activo); }
 .app-nav a[aria-current="page"] .icono { color: var(--color-acento); }
 
-/* T33: grupos del menú (General, Inventario, Administración…).
-   En celular y tablet todo va en una fila y los títulos se ocultan;
-   desde 1024 px cada grupo muestra su título. */
-.app-nav-grupo { display: contents; }
-.app-nav-grupo > ul { display: contents; margin: 0; padding: 0; list-style: none; }
-.app-nav-titulo { display: none; }
+/* T33: grupos del menú (General, Operación, Inventario, Terceros, Administración),
+   cada uno con su título, en el panel deslizante y en la columna fija. */
+.app-nav-grupo { display: flex; flex-direction: column; gap: var(--espacio-1); }
+.app-nav-grupo + .app-nav-grupo { margin-top: var(--espacio-3); }
+.app-nav-grupo > ul { display: flex; flex-direction: column; gap: var(--espacio-1); margin: 0; padding: 0; list-style: none; }
+.app-nav-titulo {
+  display: block;
+  padding: 0 0.75rem;
+  font-size: var(--texto-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-lateral-suave);
+}
+.app-nav a { font-size: var(--texto-base); }
 
 /* T33: Dashboard */
 .dashboard-columnas { display: grid; gap: var(--espacio-4); align-items: start; }
@@ -79,7 +147,18 @@
   list-style: none;
 }
 
-.app-salir { order: 2; margin-left: auto; background: transparent; border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+.app-salir {
+  width: 100%;
+  margin: auto 0 0;
+  padding-block: var(--espacio-3);
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--color-lateral-linea);
+  border-radius: 0;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
 
 .app-lateral :focus-visible {
   outline-color: var(--color-lateral-texto);
@@ -264,6 +343,15 @@
   margin-bottom: 0;
 }
 
+/* T58: filtros rápidos por estado del stock en la tabla del Dashboard */
+.dashboard-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-2);
+  margin-bottom: var(--espacio-3);
+}
+.dashboard-filtros .btn { min-height: var(--alto-control); } /* 44 px para el dedo */
+
 .pestanas-gestion {
   display: flex;
   flex-wrap: wrap;
@@ -388,48 +476,27 @@
 @media (min-width: 1024px) {
   .app { display: grid; grid-template-columns: var(--ancho-lateral) minmax(0, 1fr); }
 
+  /* T34: el panel deja de deslizarse y queda fijo en su columna */
   .app-lateral {
     position: sticky;
     top: 0;
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    gap: var(--espacio-5);
+    inset: auto;
+    z-index: auto;
+    width: auto;
     height: 100vh;
-    padding: var(--espacio-4) var(--espacio-3);
-    overflow-y: auto;
+    box-shadow: none;
+    transform: none;
+    visibility: visible;
+    transition: none;
   }
 
-  .app-lateral .marca { padding-inline: var(--espacio-2); }
-  .app-lateral .marca-lema { display: block; }
-  .app-lateral .marca-nombre { font-size: var(--texto-xl); }
-  .app-lateral .marca-logo { width: 2.5rem; height: 2.5rem; }
+  .app-menu-boton,
+  .app-menu-cerrar,
+  .app-marca-superior,
+  .app-menu-fondo { display: none; }
+  html.menu-abierto { overflow: visible; }
 
-  .app-lateral > nav { order: 0; flex-basis: auto; overflow: visible; }
-  .app-salir { order: 0; }
-  .app-nav { flex-direction: column; }
-  .app-nav-grupo { display: flex; flex-direction: column; gap: var(--espacio-1); }
-  .app-nav-grupo + .app-nav-grupo { margin-top: var(--espacio-3); }
-  .app-nav-grupo > ul { display: flex; flex-direction: column; gap: var(--espacio-1); }
-  .app-nav-titulo {
-    display: block;
-    padding: 0 0.75rem;
-    font-size: var(--texto-xs);
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--color-lateral-suave);
-  }
   .dashboard-columnas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .app-nav a { font-size: var(--texto-base); }
-
-  .app-salir {
-    width: 100%;
-    margin: auto 0 0;
-    border-top: 1px solid var(--color-lateral-linea);
-    border-radius: 0;
-    padding-block: var(--espacio-3);
-  }
 
   .app-superior { padding-inline: var(--espacio-5); }
   .app-contenido { padding: var(--espacio-5); }
