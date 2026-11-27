@@ -214,6 +214,11 @@ async function mostrarVista() {
     document.title = 'Dashboard | FerroAdmin';
     mostrarDashboard(cascaronApp, usuario);
   } else if (ruta === '/inventario' || ruta === '/productos') {
+    // T34: como las demás rutas, se comprueba el permiso (§1.2: productos:ver).
+    if (!usuario.permisos?.includes('productos:ver')) {
+      location.hash = '#/sin-permiso';
+      return;
+    }
     mostrarCascaron(cascaronApp, cascaronAuth);
     document.title = `${ruta === '/productos' ? 'Productos' : 'Inventario'} | FerroAdmin`;
     mostrarInventario(cascaronApp, usuario, ruta === '/productos');
