@@ -1,4 +1,4 @@
-import { obtenerSesion, activarLogin, activarRegistro } from './auth.js';
+import { obtenerSesion, activarLogin, activarRegistro, alCambiarSesionEnOtraPestana } from './auth.js';
 import { mostrarInventario } from './inventario.js';
 import { montarRecuperar, montarRestablecer } from './recuperacion.js'; // LINEA NUEVA
 import { mostrarDashboard } from './dashboard.js'; // T33
@@ -165,6 +165,11 @@ function mostrarSinPermiso() {
 // el usuario cambia otra vez de ruta, la respuesta vieja se descarta.
 let navegacion = 0;
 
+// Id del usuario con el que se dibujó la pantalla actual (null = sin sesión).
+// undefined en las pantallas que no dependen de la sesión (registro y
+// recuperación de clave), para no borrar lo que la persona está escribiendo.
+let sesionMostrada;
+
 // Rutas protegidas de la aplicación interna.
 async function mostrarVista() {
   const turno = ++navegacion;
@@ -173,6 +178,7 @@ async function mostrarVista() {
 
   // LINEA NUEVA (bloque): pantallas públicas de recuperación de clave
   if (ruta === '/recuperar' || ruta === '/restablecer') {
+    sesionMostrada = undefined;
     mostrarCascaron(cascaronAuth, cascaronApp);
     cascaronApp.innerHTML = '';
     if (ruta === '/recuperar') montarRecuperar(vista);
@@ -187,6 +193,7 @@ async function mostrarVista() {
 
   const usuario = await obtenerSesion();
   if (turno !== navegacion) return;
+  sesionMostrada = ruta === '/registro' ? undefined : (usuario?.id ?? null);
 
   // Las rutas internas requieren sesión; "/" y "/login" con sesión van al Dashboard (T33).
   if (ruta === '/registro') {
@@ -237,5 +244,18 @@ async function mostrarVista() {
     location.hash = '#/dashboard';
   }
 }
+// Aislamiento de sesión: si en otra pestaña se entró con otra cuenta o se
+// cerró la sesión, esta pestaña no puede seguir mostrando la cuenta anterior
+// (lo que se hiciera aquí ya se ejecutaría con la otra cuenta).
+// Se revisa al volver a la pestaña y cuando otra pestaña avisa del cambio.
+async function revisarSesion() {
+  if (sesionMostrada === undefined || document.visibilityState !== 'visible') return;
+  const usuario = await obtenerSesion();
+  if ((usuario?.id ?? null) !== sesionMostrada) mostrarVista();
+}
+
 window.addEventListener('hashchange', mostrarVista);
+document.addEventListener('visibilitychange', revisarSesion);
+window.addEventListener('focus', revisarSesion);
+alCambiarSesionEnOtraPestana(revisarSesion);
 mostrarVista();

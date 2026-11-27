@@ -8,6 +8,15 @@ import { montarCaptcha } from './captcha.js';
 // Mensaje que una vista deja para la siguiente (por ejemplo, registro -> login).
 let avisoPendiente = '';
 
+// La cookie es la misma para todas las pestañas: si en una se entra o se sale,
+// las demás deben enterarse para no seguir mostrando la cuenta anterior.
+// (BroadcastChannel no le entrega el mensaje a la pestaña que lo envía.)
+const canalSesion = typeof BroadcastChannel === 'function' ? new BroadcastChannel('ferroadmin-sesion') : null;
+
+export const avisarCambioDeSesion = () => canalSesion?.postMessage('cambio');
+
+export const alCambiarSesionEnOtraPestana = (accion) => canalSesion?.addEventListener('message', accion);
+
 // Devuelve el usuario de la sesión actual, o null si no hay sesión.
 // El JavaScript no puede leer la cookie (es HttpOnly): se pregunta a la API.
 export async function obtenerSesion() {
@@ -26,6 +35,7 @@ export async function cerrarSesion() {
   } catch {
     // Aunque falle la llamada, se vuelve al login.
   }
+  avisarCambioDeSesion();
   location.hash = '#/login';
 }
 
@@ -65,6 +75,7 @@ export function activarLogin() {
     bloquear(form, true);
     try {
       await api('/auth/login', { metodo: 'POST', cuerpo: { email, password, ...desafio } });
+      avisarCambioDeSesion();
       location.hash = '#/dashboard'; // T33: después del login se entra al Dashboard
     } catch (error) {
       mostrarErrorGeneral(error instanceof ErrorApi ? error.message : 'No se pudo iniciar sesión.');
