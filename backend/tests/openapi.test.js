@@ -20,6 +20,8 @@ import tareasRoutes from '../routes/tareas.js';
 import descuentosRoutes from '../routes/descuentos.js';
 import parametrosRoutes from '../routes/parametros.js';
 import ventasRoutes from '../routes/ventas.js';
+import clientesRoutes from '../routes/clientes.js';
+
 
 after(() => pool.end());
 
@@ -35,6 +37,7 @@ const MONTAJE = {
   '/api/descuentos': descuentosRoutes,
   '/api/parametros': parametrosRoutes,
   '/api/ventas': ventasRoutes,
+  '/api/clientes': clientesRoutes,
 };
 
 const METODOS = ['get', 'post', 'put', 'patch', 'delete'];

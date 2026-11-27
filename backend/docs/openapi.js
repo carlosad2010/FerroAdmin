@@ -134,6 +134,51 @@ const parametroIdUsuario = {
 
 const conSesion = [{ cookieSesion: [] }];
 
+// ---------- Clientes (T38) ----------
+
+const clienteEjemplo = {
+  id: 4,
+  tipoPersona: 'natural',
+  tipoDocumento: 'CC',
+  numeroDocumento: '1020304050',
+  digitoVerificacion: null,
+  nombre: 'Luis Pérez',
+  nombres: 'Luis',
+  apellidos: 'Pérez',
+  razonSocial: null,
+  contacto: null,
+  telefono: '3001234567',
+  correo: 'luis@ejemplo.com',
+  direccion: 'Carrera 7 # 8-9',
+  ciudad: 'Bogotá',
+  notas: null,
+  activo: true,
+  creadoEn: '2026-11-21T15:30:00.000Z',
+  actualizadoEn: '2026-11-21T15:30:00.000Z',
+};
+
+const clienteNoEncontrado = error('El cliente no existe', {
+  'No existe': cuerpoError('NO_ENCONTRADO', 'El cliente no existe'),
+});
+
+const clienteRepetido = error('Ya existe un cliente con ese tipo y número de documento', {
+  'Documento repetido': cuerpoError('CONFLICTO', 'Ya existe un cliente con ese tipo y número de documento'),
+});
+
+const parametroIdCliente = { ...parametroId, description: 'Id del cliente' };
+
+const entradaCliente = {
+  tipoPersona: 'natural',
+  tipoDocumento: 'CC',
+  numeroDocumento: '1020304050',
+  nombres: 'Luis',
+  apellidos: 'Pérez',
+  telefono: '3001234567',
+  correo: 'luis@ejemplo.com',
+  direccion: 'Carrera 7 # 8-9',
+  ciudad: 'Bogotá',
+};
+
 // ---------- Descuentos (T41) ----------
 
 const descuentoEjemplo = {
@@ -238,6 +283,7 @@ export const openapi = {
   tags: [
     { name: 'Productos', description: 'CRUD del inventario (CONTRATO_API.md §5.5). Requieren sesión.' },
     { name: 'Categorías', description: 'Lista para el formulario y el filtro (§5.4). Requiere sesión.' },
+    { name: 'Clientes', description: 'Clientes del POS: personas naturales y empresas (T38, §5.9).' },
     { name: 'Descuentos', description: 'Descuentos parametrizables y tope máximo (T41, §5.8).' },
     { name: 'Ventas', description: 'Ventas del POS (T48, §5.11). Requieren `ventas:crear`.' },
     { name: 'Actividad', description: 'Actividad reciente del Dashboard. Requiere sesión y `dashboard:ver`.' },
@@ -767,6 +813,119 @@ export const openapi = {
           401: noAutenticado,
           403: sinPermiso,
           404: descuentoNoEncontrado,
+        },
+      },
+    },
+
+    // ----- Clientes (T38) -----
+    '/api/clientes': {
+      get: {
+        tags: ['Clientes'],
+        summary: 'Listar clientes',
+        description:
+          'Requiere `clientes:editar`. `buscar` mira el nombre (o la razón social) y el número de documento: es la búsqueda rápida del POS. Se ordenan por nombre.',
+        security: conSesion,
+        parameters: [
+          { name: 'buscar', in: 'query', description: 'Parte del nombre o del número de documento', schema: { type: 'string', maxLength: 100 } },
+          { name: 'activo', in: 'query', schema: { type: 'boolean' } },
+          { name: 'tipoPersona', in: 'query', schema: { type: 'string', enum: ['natural', 'empresa'] } },
+          { name: 'pagina', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+          { name: 'limite', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+        ],
+        responses: {
+          200: json('Lista de clientes', ref('ListaClientes'), {
+            data: [clienteEjemplo],
+            meta: { total: 1, pagina: 1, limite: 20, totalPaginas: 1 },
+          }),
+          400: error('Algún parámetro es inválido', {
+            'Tipo inválido': validacion([{ campo: 'tipoPersona', mensaje: 'Debe ser natural o empresa' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+        },
+      },
+      post: {
+        tags: ['Clientes'],
+        summary: 'Crear un cliente',
+        description:
+          'Requiere `clientes:editar`. Nace activo. Una empresa usa `NIT` con su `digitoVerificacion`, que el servidor comprueba (módulo 11). El teléfono se guarda solo con dígitos (y el `+` inicial).',
+        security: conSesion,
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: ref('ClienteEntrada'), example: entradaCliente } },
+        },
+        responses: {
+          201: json('Cliente creado', ref('RespuestaCliente'), { data: clienteEjemplo }),
+          400: error('Campos inválidos', {
+            'Faltan nombres': validacion([{ campo: 'nombres', mensaje: 'Debe tener entre 2 y 80 caracteres' }]),
+            'Dígito de verificación': validacion([{ campo: 'digitoVerificacion', mensaje: 'El dígito de verificación no corresponde al NIT' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          409: clienteRepetido,
+        },
+      },
+    },
+
+    '/api/clientes/{id}': {
+      get: {
+        tags: ['Clientes'],
+        summary: 'Detalle de un cliente',
+        description: 'Requiere `clientes:editar`.',
+        security: conSesion,
+        parameters: [parametroIdCliente],
+        responses: {
+          200: json('El cliente', ref('RespuestaCliente'), { data: clienteEjemplo }),
+          400: error('El id no es un entero positivo', { 'Id inválido': idInvalido }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: clienteNoEncontrado,
+        },
+      },
+      put: {
+        tags: ['Clientes'],
+        summary: 'Editar un cliente',
+        description: 'Requiere `clientes:editar`. Reemplaza los mismos campos del POST.',
+        security: conSesion,
+        parameters: [parametroIdCliente],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: ref('ClienteEntrada'), example: { ...entradaCliente, ciudad: 'Medellín' } } },
+        },
+        responses: {
+          200: json('Cliente actualizado', ref('RespuestaCliente'), { data: { ...clienteEjemplo, ciudad: 'Medellín' } }),
+          400: error('Campos inválidos o id inválido', {
+            'Id inválido': idInvalido,
+            'Teléfono inválido': validacion([{ campo: 'telefono', mensaje: 'Debe tener de 7 a 15 dígitos (puede empezar por +)' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: clienteNoEncontrado,
+          409: clienteRepetido,
+        },
+      },
+    },
+
+    '/api/clientes/{id}/estado': {
+      patch: {
+        tags: ['Clientes'],
+        summary: 'Activar o inactivar un cliente',
+        description: 'Requiere `clientes:inactivar` (solo administradores). Los clientes no se borran: se inactivan.',
+        security: conSesion,
+        parameters: [parametroIdCliente],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: ref('CambioEstado'), example: { activo: false } } },
+        },
+        responses: {
+          200: json('Cliente con su estado nuevo', ref('RespuestaCliente'), { data: { ...clienteEjemplo, activo: false } }),
+          400: error('activo no es booleano o el id es inválido', {
+            'activo inválido': validacion([{ campo: 'activo', mensaje: 'Debe ser true o false' }]),
+            'Id inválido': idInvalido,
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: clienteNoEncontrado,
         },
       },
     },
@@ -1456,6 +1615,60 @@ export const openapi = {
         type: 'object',
         properties: {
           data: { type: 'array', items: ref('Descuento') },
+          meta: ref('Meta'),
+        },
+      },
+
+            Cliente: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' },
+          tipoPersona: { type: 'string', enum: ['natural', 'empresa'] },
+          tipoDocumento: { type: 'string', enum: ['CC', 'CE', 'NIT', 'PASAPORTE'] },
+          numeroDocumento: { type: 'string' },
+          digitoVerificacion: { type: 'string', nullable: true },
+          nombre: { type: 'string', description: 'Lo calcula el servidor: "nombres apellidos" o la razón social' },
+          nombres: { type: 'string', nullable: true },
+          apellidos: { type: 'string', nullable: true },
+          razonSocial: { type: 'string', nullable: true },
+          contacto: { type: 'string', nullable: true },
+          telefono: { type: 'string', nullable: true },
+          correo: { type: 'string', nullable: true },
+          direccion: { type: 'string', nullable: true },
+          ciudad: { type: 'string', nullable: true },
+          notas: { type: 'string', nullable: true },
+          activo: { type: 'boolean' },
+          creadoEn: { type: 'string', format: 'date-time' },
+          actualizadoEn: { type: 'string', format: 'date-time' },
+        },
+      },
+
+      ClienteEntrada: {
+        type: 'object',
+        required: ['tipoPersona', 'tipoDocumento', 'numeroDocumento'],
+        properties: {
+          tipoPersona: { type: 'string', enum: ['natural', 'empresa'] },
+          tipoDocumento: { type: 'string', enum: ['CC', 'CE', 'NIT', 'PASAPORTE'], description: 'Una empresa usa NIT' },
+          numeroDocumento: { type: 'string', description: 'CC, CE y NIT: 5 a 15 dígitos. PASAPORTE: 5 a 20 letras o números. Único por tipo de documento' },
+          digitoVerificacion: { type: 'string', description: 'Obligatorio con NIT; con otro documento no se envía' },
+          nombres: { type: 'string', minLength: 2, maxLength: 80, description: 'Obligatorio en persona natural' },
+          apellidos: { type: 'string', minLength: 2, maxLength: 80, description: 'Obligatorio en persona natural' },
+          razonSocial: { type: 'string', minLength: 2, maxLength: 150, description: 'Obligatoria en empresa' },
+          contacto: { type: 'string', minLength: 2, maxLength: 100, description: 'Opcional, solo empresa' },
+          telefono: { type: 'string', description: '7 a 15 dígitos; se aceptan espacios, guiones y un + inicial' },
+          correo: { type: 'string', maxLength: 150 },
+          direccion: { type: 'string', maxLength: 200 },
+          ciudad: { type: 'string', maxLength: 80 },
+          notas: { type: 'string', maxLength: 500 },
+        },
+      },
+
+      RespuestaCliente: { type: 'object', properties: { data: ref('Cliente') } },
+
+      ListaClientes: {
+        type: 'object',
+        properties: {
+          data: { type: 'array', items: ref('Cliente') },
           meta: ref('Meta'),
         },
       },
