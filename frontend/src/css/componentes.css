@@ -612,3 +612,121 @@ form > .error {
 
 .cuenta-opcion:hover { background: var(--color-fondo-hundido); }
 .cuenta-opcion .icono { color: var(--color-texto-suave); }
+
+/* --- Campana de alertas (T47) ---------------------------------------------
+   campana.js dibuja el botón y el menú dentro de [data-alertas]. El menú reutiliza el
+   desplegable de la cuenta (.cuenta-menu). */
+
+.alertas { position: relative; flex: none; margin-left: auto; }
+.alertas + .app-usuario { margin-left: 0; }
+
+.alertas-boton {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  color: var(--color-texto);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radio-pildora);
+  cursor: pointer;
+  transition: background var(--transicion);
+}
+
+.alertas-boton:hover,
+.alertas-boton[aria-expanded="true"] { background: var(--color-fondo-hundido); }
+.alertas-boton .icono { width: 1.5rem; height: 1.5rem; }
+
+/* El número sobre la campana. Sin alertas no se muestra (atributo hidden). */
+.alertas-contador {
+  position: absolute;
+  top: 0.125rem;
+  right: 0.125rem;
+  min-width: 1.25rem;
+  padding: 0 0.3125rem;
+  font-size: var(--texto-xs);
+  font-weight: 700;
+  line-height: 1.25rem;
+  text-align: center;
+  color: var(--color-sobre-error);
+  background: var(--color-error);
+  border-radius: var(--radio-pildora);
+}
+
+.alertas-contador[hidden] { display: none; }
+
+.alertas-menu {
+  width: min(22rem, calc(100vw - 2rem));
+  max-height: min(70vh, 30rem);
+  padding: 0;
+  overflow-y: auto;
+}
+
+.alertas-menu:focus { outline: none; }
+
+.alertas-estado { margin: 0; padding: var(--espacio-3); color: var(--color-texto-suave); }
+.alertas-error { color: var(--color-error-texto); }
+.alertas-reintentar { margin: 0 var(--espacio-3) var(--espacio-3); }
+
+.alertas-grupo { padding: var(--espacio-2) 0; }
+.alertas-grupo + .alertas-grupo { border-top: 1px solid var(--color-borde); }
+
+.alertas-grupo h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  margin: 0;
+  padding: var(--espacio-1) var(--espacio-3);
+  font-size: var(--texto-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-texto-suave);
+}
+
+.alertas-total {
+  padding: 0 0.4rem;
+  color: var(--color-texto);
+  background: var(--color-fondo-hundido);
+  border-radius: var(--radio-pildora);
+}
+
+.alertas-lista { margin: 0; padding: 0; list-style: none; }
+
+.alertas-fila {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--espacio-2);
+  padding: 0.5rem var(--espacio-3);
+  color: var(--color-texto);
+  text-decoration: none;
+}
+
+.alertas-fila:hover,
+.alertas-fila:focus-visible { background: var(--color-fondo-hundido); }
+
+.alertas-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alertas-detalle { flex: none; font-size: var(--texto-sm); font-weight: 600; color: var(--color-aviso-texto); }
+.alertas-mas { margin: 0; padding: 0.25rem var(--espacio-3); font-size: var(--texto-sm); color: var(--color-texto-suave); }
+
+.alertas-pie {
+  position: sticky; /* siempre visible al final, aunque la lista se desplace */
+  bottom: 0;
+  display: block;
+  padding: 0.75rem var(--espacio-3);
+  font-weight: 600;
+  text-align: center;
+  color: var(--color-texto);
+  background: var(--color-tarjeta);
+  border-top: 1px solid var(--color-borde);
+}
+
+.alertas-pie:hover { background: var(--color-fondo-hundido); }
+
+/* En celular el menú se ancla al ancho de la barra superior, para que no se salga de la pantalla. */
+@media (max-width: 639px) {
+  .app-superior { position: relative; }
+  .alertas { position: static; }
+  .alertas-menu { right: var(--espacio-3); left: var(--espacio-3); width: auto; }
+}

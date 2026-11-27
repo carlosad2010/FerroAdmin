@@ -1,6 +1,7 @@
 import { cerrarSesion } from '../auth.js';
 import { activarMenuCuenta } from '../cuenta.js';
 import { esc, icono } from './formato.js';
+import { activarCampana } from './campana.js';
 
 // Cascarón común de la aplicación interna (T33, CONTRATO_API.md §1.2):
 // menú lateral con los grupos del contrato + barra superior con el buscador
@@ -110,6 +111,7 @@ export const cascaronHtml = ({ usuario, rutaActual, buscador = null, contenido }
     <div class="app-principal">
       <header class="app-superior">
         ${buscadorHtml(buscador)}
+        ${puede(usuario, 'dashboard:ver') ? '<div data-alertas></div>' : ''}
         <div class="app-usuario">
           <span class="avatar" aria-hidden="true">${esc(iniciales(usuario?.nombre ?? ''))}</span>
           <span class="app-usuario-nombre">${esc(usuario?.nombre ?? '')}</span>
@@ -128,4 +130,5 @@ export const cascaronHtml = ({ usuario, rutaActual, buscador = null, contenido }
 export const activarCascaron = (raiz) => {
   raiz.querySelector('#btn-salir')?.addEventListener('click', cerrarSesion);
   activarMenuCuenta(raiz);
+  activarCampana(raiz);
 };
