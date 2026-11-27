@@ -133,3 +133,57 @@ export async function enviarSolicitudAdministrador({ para, nombre, email }) {
            <p><a href="${enlace}">Revisar la solicitud en Gestión</a></p>`,
   });
 }
+
+// Datos de la ferretería para los correos (§11.1). Los entrega el cliente; mientras no
+// estén en el .env, salen vacíos y el correo usa solo el nombre «FerroAdmin».
+const datosNegocio = () => ({
+  nombre: process.env.NEGOCIO_NOMBRE ?? '',
+  nit: process.env.NEGOCIO_NIT ?? '',
+  direccion: process.env.NEGOCIO_DIRECCION ?? '',
+  telefono: process.env.NEGOCIO_TELEFONO ?? '',
+});
+
+// Pedido al proveedor (T50, §5.12). Lleva productos y cantidades, pero NUNCA precios de compra.
+export async function enviarPedidoProveedor({ pedido, negocio = datosNegocio() }, enviar = enviarCorreo) {
+  const nombreNegocio = negocio.nombre || 'FerroAdmin';
+  const contacto = [
+    negocio.nit && `NIT ${negocio.nit}`,
+    negocio.direccion,
+    negocio.telefono && `Tel. ${negocio.telefono}`,
+  ].filter(Boolean);
+
+  const texto = [
+    `Hola ${pedido.proveedor.nombre},`,
+    '',
+    `${nombreNegocio} te envía el pedido ${pedido.numero}:`,
+    '',
+    ...pedido.lineas.map((linea) => `- ${linea.nombre}: ${linea.cantidad} unidad(es)`),
+    ...(pedido.notas ? ['', `Notas: ${pedido.notas}`] : []),
+    ...(contacto.length ? ['', ...contacto] : []),
+  ].join('\n');
+
+  const filas = pedido.lineas
+    .map((linea) => `<tr><td>${escaparHtml(linea.nombre)}</td><td style="text-align:right">${linea.cantidad}</td></tr>`)
+    .join('');
+  const html = `<p>Hola <strong>${escaparHtml(pedido.proveedor.nombre)}</strong>,</p>
+    <p><strong>${escaparHtml(nombreNegocio)}</strong> te envía el pedido <strong>${escaparHtml(pedido.numero)}</strong>:</p>
+    <table cellpadding="6" style="border-collapse:collapse">
+      <thead><tr><th style="text-align:left">Producto</th><th>Cantidad</th></tr></thead>
+      <tbody>${filas}</tbody>
+    </table>
+    ${pedido.notas ? `<p><strong>Notas:</strong> ${escaparHtml(pedido.notas)}</p>` : ''}
+    ${contacto.length ? `<p>${contacto.map(escaparHtml).join('<br>')}</p>` : ''}`;
+
+  const resultado = await enviar({
+    para: pedido.proveedor.correo,
+    asunto: `Pedido ${pedido.numero} - ${nombreNegocio}`,
+    texto,
+    html,
+  });
+
+  // Si el servidor de correo rechazó la dirección, el pedido NO se considera enviado.
+  if (Array.isArray(resultado?.rejected) && resultado.rejected.length > 0) {
+    throw new Error('El servidor de correo rechazó la dirección del proveedor.');
+  }
+  return resultado;
+}
