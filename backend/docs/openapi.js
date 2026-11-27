@@ -179,6 +179,52 @@ const entradaCliente = {
   ciudad: 'Bogotá',
 };
 
+// ---------- Proveedores (T37) ----------
+
+const proveedorEjemplo = {
+  id: 3,
+  tipoPersona: 'empresa',
+  tipoDocumento: 'NIT',
+  numeroDocumento: '900123456',
+  digitoVerificacion: '8',
+  nombre: 'Ferretodo S.A.S.',
+  nombres: null,
+  apellidos: null,
+  razonSocial: 'Ferretodo S.A.S.',
+  contacto: 'Marta Ríos',
+  telefono: '6015550123',
+  correo: 'ventas@ferretodo.co',
+  direccion: 'Calle 13 # 45-67',
+  ciudad: 'Bogotá',
+  notas: null,
+  activo: true,
+  creadoEn: '2026-11-27T15:30:00.000Z',
+  actualizadoEn: '2026-11-27T15:30:00.000Z',
+};
+
+const proveedorNoEncontrado = error('El proveedor no existe', {
+  'No existe': cuerpoError('NO_ENCONTRADO', 'El proveedor no existe'),
+});
+
+const proveedorRepetido = error('Ya existe un proveedor con ese tipo y número de documento', {
+  'Documento repetido': cuerpoError('CONFLICTO', 'Ya existe un proveedor con ese tipo y número de documento'),
+});
+
+const parametroIdProveedor = { ...parametroId, description: 'Id del proveedor' };
+
+const entradaProveedor = {
+  tipoPersona: 'empresa',
+  tipoDocumento: 'NIT',
+  numeroDocumento: '900123456',
+  digitoVerificacion: '8',
+  razonSocial: 'Ferretodo S.A.S.',
+  contacto: 'Marta Ríos',
+  telefono: '6015550123',
+  correo: 'ventas@ferretodo.co',
+  direccion: 'Calle 13 # 45-67',
+  ciudad: 'Bogotá',
+};
+
 // ---------- Descuentos (T41) ----------
 
 const descuentoEjemplo = {
@@ -284,6 +330,7 @@ export const openapi = {
     { name: 'Productos', description: 'CRUD del inventario (CONTRATO_API.md §5.5). Requieren sesión.' },
     { name: 'Categorías', description: 'Lista para el formulario y el filtro (§5.4). Requiere sesión.' },
     { name: 'Clientes', description: 'Clientes del POS: personas naturales y empresas (T38, §5.9).' },
+    { name: 'Proveedores', description: 'Proveedores de la ferretería: personas naturales y empresas, con correo obligatorio (T37, §5.10).' },
     { name: 'Descuentos', description: 'Descuentos parametrizables y tope máximo (T41, §5.8).' },
     { name: 'Ventas', description: 'Ventas del POS (T48, §5.11). Requieren `ventas:crear`.' },
     { name: 'Actividad', description: 'Actividad reciente del Dashboard. Requiere sesión y `dashboard:ver`.' },
@@ -926,6 +973,119 @@ export const openapi = {
           401: noAutenticado,
           403: sinPermiso,
           404: clienteNoEncontrado,
+        },
+      },
+    },
+
+    // ----- Proveedores (T37) -----
+    '/api/proveedores': {
+      get: {
+        tags: ['Proveedores'],
+        summary: 'Listar proveedores',
+        description:
+          'Requiere `proveedores:ver` (administrador y empleado). `buscar` mira el nombre (o la razón social) y el número de documento. Se ordenan por nombre.',
+        security: conSesion,
+        parameters: [
+          { name: 'buscar', in: 'query', description: 'Parte del nombre o del número de documento', schema: { type: 'string', maxLength: 100 } },
+          { name: 'activo', in: 'query', schema: { type: 'boolean' } },
+          { name: 'tipoPersona', in: 'query', schema: { type: 'string', enum: ['natural', 'empresa'] } },
+          { name: 'pagina', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+          { name: 'limite', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+        ],
+        responses: {
+          200: json('Lista de proveedores', ref('ListaProveedores'), {
+            data: [proveedorEjemplo],
+            meta: { total: 1, pagina: 1, limite: 20, totalPaginas: 1 },
+          }),
+          400: error('Algún parámetro es inválido', {
+            'Tipo inválido': validacion([{ campo: 'tipoPersona', mensaje: 'Debe ser natural o empresa' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+        },
+      },
+      post: {
+        tags: ['Proveedores'],
+        summary: 'Crear un proveedor',
+        description:
+          'Requiere `proveedores:editar` (solo administradores). Nace activo. **El correo es obligatorio**: a él se envía el pedido. Una empresa usa `NIT` con su `digitoVerificacion`, que el servidor comprueba (módulo 11). El teléfono se guarda solo con dígitos (y el `+` inicial) y el correo en minúscula.',
+        security: conSesion,
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: ref('ProveedorEntrada'), example: entradaProveedor } },
+        },
+        responses: {
+          201: json('Proveedor creado', ref('RespuestaProveedor'), { data: proveedorEjemplo }),
+          400: error('Campos inválidos', {
+            'Falta el correo': validacion([{ campo: 'correo', mensaje: 'El correo es obligatorio' }]),
+            'Dígito de verificación': validacion([{ campo: 'digitoVerificacion', mensaje: 'El dígito de verificación no corresponde al NIT' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          409: proveedorRepetido,
+        },
+      },
+    },
+
+    '/api/proveedores/{id}': {
+      get: {
+        tags: ['Proveedores'],
+        summary: 'Detalle de un proveedor',
+        description: 'Requiere `proveedores:ver` (administrador y empleado).',
+        security: conSesion,
+        parameters: [parametroIdProveedor],
+        responses: {
+          200: json('El proveedor', ref('RespuestaProveedor'), { data: proveedorEjemplo }),
+          400: error('El id no es un entero positivo', { 'Id inválido': idInvalido }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: proveedorNoEncontrado,
+        },
+      },
+      put: {
+        tags: ['Proveedores'],
+        summary: 'Editar un proveedor',
+        description: 'Requiere `proveedores:editar` (solo administradores). Reemplaza los mismos campos del POST, y el correo sigue siendo obligatorio.',
+        security: conSesion,
+        parameters: [parametroIdProveedor],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: ref('ProveedorEntrada'), example: { ...entradaProveedor, ciudad: 'Medellín' } } },
+        },
+        responses: {
+          200: json('Proveedor actualizado', ref('RespuestaProveedor'), { data: { ...proveedorEjemplo, ciudad: 'Medellín' } }),
+          400: error('Campos inválidos o id inválido', {
+            'Id inválido': idInvalido,
+            'Teléfono inválido': validacion([{ campo: 'telefono', mensaje: 'Debe tener de 7 a 15 dígitos (puede empezar por +)' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: proveedorNoEncontrado,
+          409: proveedorRepetido,
+        },
+      },
+    },
+
+    '/api/proveedores/{id}/estado': {
+      patch: {
+        tags: ['Proveedores'],
+        summary: 'Activar o inactivar un proveedor',
+        description: 'Requiere `proveedores:editar` (solo administradores). Los proveedores no se borran: se inactivan. Un proveedor inactivo no puede usarse en pedidos nuevos.',
+        security: conSesion,
+        parameters: [parametroIdProveedor],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: ref('CambioEstado'), example: { activo: false } } },
+        },
+        responses: {
+          200: json('Proveedor con su estado nuevo', ref('RespuestaProveedor'), { data: { ...proveedorEjemplo, activo: false } }),
+          400: error('activo no es booleano o el id es inválido', {
+            'activo inválido': validacion([{ campo: 'activo', mensaje: 'Debe ser true o false' }]),
+            'Id inválido': idInvalido,
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: proveedorNoEncontrado,
         },
       },
     },
@@ -1669,6 +1829,60 @@ export const openapi = {
         type: 'object',
         properties: {
           data: { type: 'array', items: ref('Cliente') },
+          meta: ref('Meta'),
+        },
+      },
+
+      Proveedor: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' },
+          tipoPersona: { type: 'string', enum: ['natural', 'empresa'] },
+          tipoDocumento: { type: 'string', enum: ['CC', 'CE', 'NIT', 'PASAPORTE'] },
+          numeroDocumento: { type: 'string' },
+          digitoVerificacion: { type: 'string', nullable: true },
+          nombre: { type: 'string', description: 'Lo calcula el servidor: "nombres apellidos" o la razón social' },
+          nombres: { type: 'string', nullable: true },
+          apellidos: { type: 'string', nullable: true },
+          razonSocial: { type: 'string', nullable: true },
+          contacto: { type: 'string', nullable: true },
+          telefono: { type: 'string', nullable: true },
+          correo: { type: 'string', description: 'Siempre presente: a él se envía el pedido' },
+          direccion: { type: 'string', nullable: true },
+          ciudad: { type: 'string', nullable: true },
+          notas: { type: 'string', nullable: true },
+          activo: { type: 'boolean' },
+          creadoEn: { type: 'string', format: 'date-time' },
+          actualizadoEn: { type: 'string', format: 'date-time' },
+        },
+      },
+
+      ProveedorEntrada: {
+        type: 'object',
+        required: ['tipoPersona', 'tipoDocumento', 'numeroDocumento', 'correo'],
+        properties: {
+          tipoPersona: { type: 'string', enum: ['natural', 'empresa'] },
+          tipoDocumento: { type: 'string', enum: ['CC', 'CE', 'NIT', 'PASAPORTE'], description: 'Una empresa usa NIT' },
+          numeroDocumento: { type: 'string', description: 'CC, CE y NIT: 5 a 15 dígitos. PASAPORTE: 5 a 20 letras o números. Único por tipo de documento' },
+          digitoVerificacion: { type: 'string', description: 'Obligatorio con NIT; con otro documento no se envía' },
+          nombres: { type: 'string', minLength: 2, maxLength: 80, description: 'Obligatorio en persona natural' },
+          apellidos: { type: 'string', minLength: 2, maxLength: 80, description: 'Obligatorio en persona natural' },
+          razonSocial: { type: 'string', minLength: 2, maxLength: 150, description: 'Obligatoria en empresa' },
+          contacto: { type: 'string', minLength: 2, maxLength: 100, description: 'Opcional, solo empresa' },
+          telefono: { type: 'string', description: '7 a 15 dígitos; se aceptan espacios, guiones y un + inicial' },
+          correo: { type: 'string', maxLength: 150, description: 'Obligatorio en proveedores (a diferencia de los clientes)' },
+          direccion: { type: 'string', maxLength: 200 },
+          ciudad: { type: 'string', maxLength: 80 },
+          notas: { type: 'string', maxLength: 500 },
+        },
+      },
+
+      RespuestaProveedor: { type: 'object', properties: { data: ref('Proveedor') } },
+
+      ListaProveedores: {
+        type: 'object',
+        properties: {
+          data: { type: 'array', items: ref('Proveedor') },
           meta: ref('Meta'),
         },
       },
