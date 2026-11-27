@@ -28,7 +28,10 @@ const MENU = [
 
   {
     grupo: 'Terceros',
-    opciones: [{ ruta: '/clientes', texto: 'Clientes', icono: 'i-usuario', permiso: 'clientes:editar' }],
+    opciones: [
+      { ruta: '/clientes', texto: 'Clientes', icono: 'i-usuario', permiso: 'clientes:editar' },
+      { ruta: '/proveedores', texto: 'Proveedores', icono: 'i-intercambio', permiso: 'proveedores:ver' },
+    ],
   },
 
   {

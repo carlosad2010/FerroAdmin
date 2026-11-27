@@ -241,7 +241,8 @@
   grid-template-columns: 1fr;
 }
 
-.herramientas-clientes {
+.herramientas-clientes,
+.herramientas-proveedores {
   grid-template-columns: 1fr;
 }
 
@@ -373,7 +374,8 @@
   .herramientas { grid-template-columns: 1fr 14rem; }
   .herramientas-gestion { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .herramientas-descuentos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .herramientas-clientes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .herramientas-clientes,
+  .herramientas-proveedores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .app-superior,
   .app-lateral { padding-inline: var(--espacio-4); }
   .app-contenido { padding: var(--espacio-5) var(--espacio-4); }

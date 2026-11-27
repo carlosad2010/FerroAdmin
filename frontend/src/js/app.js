@@ -6,6 +6,8 @@ import { mostrarGestion } from './gestion.js';
 import { mostrarDescuentos } from './descuentos.js';
 import { mostrarPedidos } from './pedidos.js';
 import { mostrarClientes } from './clientes.js'; // T43
+import { mostrarProveedores } from './proveedores.js'; // T42
+
 
 const vista = document.getElementById('vista');
 
@@ -187,7 +189,7 @@ async function mostrarVista() {
     return;
   }
 
-  if (!['/', '/login', '/registro', '/dashboard', '/inventario', '/productos','/pedidos', '/clientes', '/gestion', '/gestion/descuentos', '/sin-permiso'].includes(ruta)) {
+  if (!['/', '/login', '/registro', '/dashboard', '/inventario', '/productos','/pedidos', '/clientes', '/proveedores', '/gestion', '/gestion/descuentos', '/sin-permiso'].includes(ruta)) {
     mostrar404();
     return;
   }
@@ -232,6 +234,15 @@ async function mostrarVista() {
     mostrarCascaron(cascaronApp, cascaronAuth);
     document.title = 'Clientes | FerroAdmin';
     mostrarClientes(cascaronApp, usuario);
+  } else if (ruta === '/proveedores') {
+    // T42: pantalla de proveedores
+    if (!usuario.permisos?.includes('proveedores:ver')) {
+      location.hash = '#/sin-permiso';
+      return;
+    }
+    mostrarCascaron(cascaronApp, cascaronAuth);
+    document.title = 'Proveedores | FerroAdmin';
+    mostrarProveedores(cascaronApp, usuario);
   } else if (ruta === '/gestion') {
     if (!usuario.permisos?.includes('usuarios:gestionar')) {
       location.hash = '#/sin-permiso';
