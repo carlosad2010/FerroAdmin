@@ -219,3 +219,20 @@ export const obtenerVenta = async (req, res, next) => {
     return responderError(error, res, next);
   }
 };
+
+// POST /api/ventas/:id/anular
+export const anularVenta = async (req, res, next) => {
+  try {
+    const id = enteroPositivo(req.params.id);
+    if (id === null) throw errorValidacion([{ campo: 'id', mensaje: 'Debe ser un número entero positivo' }]);
+    // El motivo es obligatorio: de 5 a 255 caracteres.
+    const motivo = esObjeto(req.body) && typeof req.body.motivo === 'string' ? req.body.motivo.trim() : '';
+    if (motivo.length < 5 || motivo.length > 255) {
+      throw errorValidacion([{ campo: 'motivo', mensaje: 'Debe tener entre 5 y 255 caracteres' }]);
+    }
+    const venta = await ventasService.anularVenta(id, { motivo }, { usuarioId: req.usuario.id });
+    return res.status(200).json({ data: venta });
+  } catch (error) {
+    return responderError(error, res, next);
+  }
+};

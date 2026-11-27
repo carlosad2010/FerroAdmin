@@ -1600,6 +1600,42 @@ export const openapi = {
       },
     },
 
+    '/api/ventas/{id}/anular': {
+      post: {
+        tags: ['Ventas'],
+        summary: 'Anular una venta',
+        description:
+          'Requiere `ventas:anular` (solo administradores), con motivo obligatorio de 5 a 255 caracteres. Anula **la venta completa**, en cualquier fecha. En una sola transacción: devuelve al stock las cantidades de cada línea (también las de un producto inactivo, sumándolas al stock actual), registra los movimientos de entrada con el número de la venta y la actividad, y marca la venta como `anulada` con quién, cuándo y por qué. **La venta no se borra**: queda en el historial con la marca ANULADA, también en la tirilla reimpresa, y deja de contar en los totales y en el ranking. Una venta ya anulada no se anula de nuevo.',
+        security: conSesion,
+        parameters: [{ ...parametroId, description: 'Id de la venta' }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: ref('MotivoAnulacion'), example: { motivo: 'Producto equivocado' } } },
+        },
+        responses: {
+          200: json('Venta anulada', ref('RespuestaVenta'), {
+            data: {
+              ...ventaEjemplo,
+              estado: 'anulada',
+              anulacion: { por: { id: 1, nombre: 'Carlos Zapata' }, en: '2026-11-22T11:00:00.000Z', motivo: 'Producto equivocado' },
+            },
+          }),
+          400: error('Motivo inválido o id inválido', {
+            'Id inválido': idInvalido,
+            'Motivo corto': validacion([{ campo: 'motivo', mensaje: 'Debe tener entre 5 y 255 caracteres' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+          404: error('La venta no existe', {
+            'No existe': cuerpoError('NO_ENCONTRADO', 'La venta no existe'),
+          }),
+          409: error('La venta ya estaba anulada', {
+            'Ya anulada': cuerpoError('TRANSICION_INVALIDA', 'La venta ya está anulada'),
+          }),
+        },
+      },
+    },
+
     // ----- Usuarios -----
     '/api/usuarios': {
       get: {
