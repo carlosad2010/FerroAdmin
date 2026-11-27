@@ -812,6 +812,54 @@ export const openapi = {
       },
     },
 
+    // ----- Reporte de ventas y ranking (T60) -----
+    '/api/dashboard/ventas': {
+      get: {
+        tags: ['Dashboard'],
+        summary: 'Reporte de ventas y ranking de vendedores',
+        description: [
+          'Requiere `dashboard:ver`. `desde` y `hasta` son días en hora de Colombia; `hasta` incluye todo ese día.',
+          '',
+          '- **Periodo por defecto:** este mes hasta hoy. Si solo llega `hasta`, `desde` es el primer día de ese mes; si solo llega `desde`, `hasta` es hoy.',
+          '- **Administrador** (`ventas:ver_todas`): totales de todos; con `usuarioId`, solo los de ese vendedor.',
+          '- **Empleado:** recibe solo sus propios totales (se ignora `usuarioId`), pero **sí** recibe el ranking.',
+          '- Las ventas anuladas no suman en los totales ni en el ranking; `ventasAnuladas` dice cuántas hubo en el periodo.',
+          '- `ranking` trae los 5 primeros por total vendido, de toda la tienda. `ticketPromedio` es `totalVentas / numeroVentas`, redondeado (0 si no hay ventas).',
+        ].join('\n'),
+        security: conSesion,
+        parameters: [
+          { name: 'desde', in: 'query', schema: { type: 'string', format: 'date' }, description: 'Por defecto, el primer día del mes' },
+          { name: 'hasta', in: 'query', schema: { type: 'string', format: 'date' }, description: 'Por defecto, hoy' },
+          { name: 'usuarioId', in: 'query', description: 'Solo administradores: totales de ese vendedor', schema: { type: 'integer', minimum: 1 } },
+        ],
+        responses: {
+          200: json('Totales del periodo y ranking', {
+            type: 'object',
+            properties: { data: ref('ReporteVentas') },
+          }, {
+            data: {
+              periodo: { desde: '2026-11-01', hasta: '2026-11-21' },
+              totalVentas: 4520000,
+              numeroVentas: 63,
+              ticketPromedio: 71746,
+              ventasAnuladas: 2,
+              ranking: [
+                { posicion: 1, usuarioId: 7, nombre: 'Ana Gómez', numeroVentas: 31, total: 2310000 },
+                { posicion: 2, usuarioId: 1, nombre: 'Carlos Zapata', numeroVentas: 32, total: 2210000 },
+              ],
+            },
+          }),
+          400: error('Algún parámetro es inválido', {
+            'Fecha inválida': validacion([{ campo: 'desde', mensaje: 'Debe ser una fecha AAAA-MM-DD' }]),
+            'Fechas al revés': validacion([{ campo: 'hasta', mensaje: 'No puede ser anterior a desde' }]),
+            'usuarioId inválido': validacion([{ campo: 'usuarioId', mensaje: 'Debe ser un número entero positivo' }]),
+          }),
+          401: noAutenticado,
+          403: sinPermiso,
+        },
+      },
+    },
+
     // ----- Descuentos (T41) -----
     '/api/descuentos': {
       get: {
@@ -2552,6 +2600,38 @@ export const openapi = {
         properties: {
           data: { type: 'array', items: ref('Venta') },
           meta: ref('Meta'),
+        },
+      },
+
+      // T60: GET /api/dashboard/ventas
+      ReporteVentas: {
+        type: 'object',
+        properties: {
+          periodo: {
+            type: 'object',
+            properties: {
+              desde: { type: 'string', format: 'date' },
+              hasta: { type: 'string', format: 'date' },
+            },
+          },
+          totalVentas: { type: 'integer', description: 'Pesos. Solo ventas registradas' },
+          numeroVentas: { type: 'integer', description: 'Ventas registradas' },
+          ticketPromedio: { type: 'integer', description: 'totalVentas / numeroVentas, redondeado; 0 sin ventas' },
+          ventasAnuladas: { type: 'integer' },
+          ranking: {
+            type: 'array',
+            maxItems: 5,
+            items: {
+              type: 'object',
+              properties: {
+                posicion: { type: 'integer', minimum: 1 },
+                usuarioId: { type: 'integer' },
+                nombre: { type: 'string' },
+                numeroVentas: { type: 'integer' },
+                total: { type: 'integer', description: 'Pesos' },
+              },
+            },
+          },
         },
       },
 
