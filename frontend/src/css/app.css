@@ -343,6 +343,15 @@ html.menu-abierto { overflow: hidden; }
   margin-bottom: 0;
 }
 
+/* T58: filtros rápidos por estado del stock en la tabla del Dashboard */
+.dashboard-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-2);
+  margin-bottom: var(--espacio-3);
+}
+.dashboard-filtros .btn { min-height: var(--alto-control); } /* 44 px para el dedo */
+
 .pestanas-gestion {
   display: flex;
   flex-wrap: wrap;

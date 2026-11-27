@@ -1,6 +1,7 @@
 import { cascaronHtml, activarCascaron, opcionesDelMenu } from './componentes/cascaron.js';
 import { api, ErrorApi } from './api.js';
 import { esc, icono, fechaRelativa, fechaCorta } from './componentes/formato.js';
+import { mostrarInventarioDashboard } from './dashboardInventario.js'; // T58
 
 
 // Pantalla de inicio #/dashboard (T33, CONTRATO_API.md §1.2).
@@ -195,4 +196,5 @@ export function mostrarDashboard(raiz, usuario) {
   cargarResumen(raiz);
   activarCascaron(raiz);
   cargarActividad(raiz);
+  mostrarInventarioDashboard(raiz, usuario); // T58: tabla de inventario
 }
