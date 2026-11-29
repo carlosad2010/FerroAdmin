@@ -221,7 +221,7 @@ async function mostrarVista() {
     }
     mostrarCascaron(cascaronApp, cascaronAuth);
     document.title = `${ruta === '/productos' ? 'Productos' : 'Inventario'} | FerroAdmin`;
-    mostrarInventario(cascaronApp, usuario, ruta === '/productos');
+        mostrarInventario(cascaronApp, usuario, ruta === '/productos', new URLSearchParams(consulta).get('estado') ?? '');
     } else if (ruta === '/pedidos') {
     if (!usuario.permisos?.includes('pedidos:editar')) {
       location.hash = '#/sin-permiso';
