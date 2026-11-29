@@ -15,6 +15,9 @@ const PRODUCTOS_POR_PAGINA = 10;
 const STOCK_BAJO = 5; // con este stock o menos, la insignia es "Stock bajo"
 
 
+// Estados de stock que acepta GET /api/productos?estado= (T32). El panel "Stock bajo" del
+// Dashboard (T46) abre #/inventario?estado=bajo; cualquier otro valor se ignora.
+const ESTADOS_STOCK = ['disponible', 'bajo', 'agotado'];
 
 // Estado de la vista. Se reinicia cada vez que se entra a #/inventario.
 let raiz;
@@ -45,10 +48,20 @@ const plantilla = (usuario, verProductos) =>
       <button class="btn btn-acento btn-pequeno" type="button" id="btn-nuevo">${icono('i-mas', 'icono-sm')}Nuevo producto</button>
     </div>
 
+
     <div class="herramientas">
       <div class="campo">
         <label for="filtro-categoria">Categoría</label>
         <select id="filtro-categoria"><option value="">Todas las categorías</option></select>
+      </div>
+      <div class="campo">
+        <label for="filtro-estado">Estado del stock</label>
+        <select id="filtro-estado">
+          <option value="">Todos los estados</option>
+          <option value="disponible">Disponibles</option>
+          <option value="bajo">Stock bajo</option>
+          <option value="agotado">Agotados</option>
+        </select>
       </div>
     </div>
 
@@ -133,12 +146,12 @@ const tarjetaProducto = (p) => {
 };
 
 function pintarListado() {
-  const { productos, meta, buscar, categoriaId } = estado;
+  const { productos, meta, buscar, categoriaId, estadoStock } = estado;
   const listado = $('#listado');
 
   const vacio =
-    buscar !== '' || categoriaId !== ''
-      ? 'Ningún producto coincide con la búsqueda.'
+    buscar !== '' || categoriaId !== '' || estadoStock !== ''
+      ? 'Ningún producto coincide con la búsqueda o los filtros.'
       : 'Todavía no hay productos. Crea el primero con «Nuevo producto».';
 
   if (estado.verProductos) {
@@ -175,7 +188,7 @@ async function cargarProductos() {
   });
   if (vista.buscar) parametros.set('buscar', vista.buscar);
   if (vista.categoriaId) parametros.set('categoriaId', vista.categoriaId);
-
+  if (vista.estadoStock) parametros.set('estado', vista.estadoStock);
   try {
     const { data, meta } = await api(`/productos?${parametros}`);
     if (vista !== estado || turno !== vista.peticion) return;
@@ -491,7 +504,7 @@ function abrirConfirmacionEliminar(producto) {
 
 // ---------- Entrada ----------
 
-export function mostrarInventario(contenedor, usuario, verProductos = false) {
+export function mostrarInventario(contenedor, usuario, verProductos = false, estadoStock = '') {
   raiz = contenedor;
   estado = {
     usuario, // T44: sus permisos deciden qué campos y botones se muestran
@@ -499,6 +512,7 @@ export function mostrarInventario(contenedor, usuario, verProductos = false) {
     buscar: '',
     verProductos,
     categoriaId: '',
+    estadoStock: ESTADOS_STOCK.includes(estadoStock) ? estadoStock : '', // T46: viene del Dashboard 
     pagina: 1,
     peticion: 0,
     categorias: [],
@@ -523,8 +537,16 @@ export function mostrarInventario(contenedor, usuario, verProductos = false) {
     }, ESPERA_BUSQUEDA_MS);
   });
 
-  $('#filtro-categoria').addEventListener('change', (evento) => {
+   $('#filtro-categoria').addEventListener('change', (evento) => {
     estado.categoriaId = evento.target.value;
+    estado.pagina = 1;
+    cargarProductos();
+  });
+
+  // T46: el selector refleja el filtro que llega desde el Dashboard y también lo cambia.
+  $('#filtro-estado').value = estado.estadoStock;
+  $('#filtro-estado').addEventListener('change', (evento) => {
+    estado.estadoStock = evento.target.value;
     estado.pagina = 1;
     cargarProductos();
   });

@@ -2,7 +2,7 @@ import { cascaronHtml, activarCascaron, opcionesDelMenu } from './componentes/ca
 import { api, ErrorApi } from './api.js';
 import { esc, icono, fechaRelativa, fechaCorta } from './componentes/formato.js';
 import { mostrarInventarioDashboard } from './dashboardInventario.js'; // T58
-
+import { mostrarStockBajoDashboard } from './dashboardStockBajo.js'; // T46
 
 // Pantalla de inicio #/dashboard (T33, CONTRATO_API.md §1.2).
 // La T33 deja la ruta, el cascarón y los espacios donde las siguientes tareas
@@ -196,5 +196,6 @@ export function mostrarDashboard(raiz, usuario) {
   cargarResumen(raiz);
   activarCascaron(raiz);
   cargarActividad(raiz);
+  mostrarStockBajoDashboard(raiz, usuario); // T46: panel Stock bajo
   mostrarInventarioDashboard(raiz, usuario); // T58: tabla de inventario
 }
