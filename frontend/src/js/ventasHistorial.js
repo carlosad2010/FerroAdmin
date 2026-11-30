@@ -3,6 +3,7 @@ import { cascaronHtml, activarCascaron } from './componentes/cascaron.js';
 import { esc } from './componentes/formato.js';
 import { tablaHtml, paginacionHtml, activarPaginacion } from './componentes/tabla.js';
 import { imprimirTirilla } from './tirilla.js';
+import { abrirModal, campo, marcar } from './componentes/modal.js';
 
 // Historial de ventas (T54, CONTRATO_API.md §5.11). Copia el molde de clientes.js:
 // listado con filtros y paginación. La tirilla de 80 mm y la marca ANULADA completa se
@@ -99,12 +100,17 @@ const columnas = () => [
   { titulo: 'Pago', celda: (venta) => esc(MEDIOS_DE_PAGO[venta.medioPago] ?? venta.medioPago) },
   { titulo: 'Total', clase: 'numero', celda: (venta) => esc(pesos.format(venta.total)) },
   { titulo: 'Estado', celda: estadoHtml },
-    {
+  {
     titulo: 'Acciones',
     sinTitulo: true,
     clase: 'acciones',
-    celda: (venta) =>
-      `<button class="btn btn-pequeno btn-secundario" type="button" data-accion="reimprimir" data-id="${venta.id}">Reimprimir</button>`,
+    celda: (venta) => `
+      <button class="btn btn-pequeno btn-secundario" type="button" data-accion="reimprimir" data-id="${venta.id}">Reimprimir</button>
+      ${
+        estado.puedeAnular && venta.estado === 'registrada'
+          ? `<button class="btn btn-pequeno btn-peligro" type="button" data-accion="anular" data-id="${venta.id}">Anular</button>`
+          : ''
+      }`,
   },
 ];
 
@@ -163,6 +169,31 @@ async function cargarVentas() {
   }
 }
 
+// T62: anular la venta completa (solo con ventas:anular). El motivo es obligatorio (5 a 255 caracteres).
+function abrirAnulacion(venta) {
+  abrirModal({
+    contenedor: raiz,
+    titulo: `Anular ${esc(venta.numero)}`,
+    textoAccion: 'Anular venta',
+    claseAccion: 'btn-peligro',
+    cuerpo: `
+      <p>Se anula la venta completa por ${esc(pesos.format(venta.total))}. Las unidades vuelven al inventario y la venta deja de contar en los totales. No se puede deshacer.</p>
+      ${campo('motivo', 'Motivo de la anulación', '<textarea id="motivo" maxlength="255" rows="3"></textarea>')}
+    `,
+    alConfirmar: async (form) => {
+      const motivo = form.querySelector('#motivo').value.trim();
+      const mensaje = motivo.length < 5 ? 'El motivo debe tener entre 5 y 255 caracteres.' : '';
+      if (!marcar(form, 'motivo', mensaje)) return '';
+      await api(`/ventas/${venta.id}/anular`, { metodo: 'POST', cuerpo: { motivo } });
+      return `Venta ${venta.numero} anulada correctamente.`;
+    },
+    alExito: async (texto) => {
+      avisar(texto);
+      await cargarVentas();
+    },
+  });
+}
+
 export function mostrarVentasHistorial(contenedor, usuario) {
   raiz = contenedor;
   estado = {
@@ -174,6 +205,7 @@ export function mostrarVentasHistorial(contenedor, usuario) {
     peticion: 0,
     ventas: [],
     verTodas: usuario.permisos?.includes('ventas:ver_todas') ?? false,
+    puedeAnular: usuario.permisos?.includes('ventas:anular') ?? false,
     meta: { total: 0, pagina: 1, limite: VENTAS_POR_PAGINA, totalPaginas: 0 },
   };
   raiz.innerHTML = plantilla(usuario);
@@ -209,8 +241,15 @@ export function mostrarVentasHistorial(contenedor, usuario) {
   });
 
   $('#listado').addEventListener('click', async (evento) => {
-    const boton = evento.target.closest('button[data-accion="reimprimir"]');
+    const boton = evento.target.closest('button[data-accion]');
     if (!boton) return;
+
+    if (boton.dataset.accion === 'anular') {
+      const venta = estado.ventas.find((item) => item.id === Number(boton.dataset.id));
+      if (venta) abrirAnulacion(venta);
+      return;
+    }
+
     boton.disabled = true;
     try {
       const respuesta = await api(`/ventas/${boton.dataset.id}`);
