@@ -314,8 +314,8 @@ html.menu-abierto { overflow: hidden; }
 .herramientas .campo input,
 .herramientas .campo select { min-height: 2.75rem; }
 
-.herramientas-gestion {
-  grid-template-columns: 1fr;
+.herramientas-ventas {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .herramientas-descuentos {
@@ -324,6 +324,10 @@ html.menu-abierto { overflow: hidden; }
 
 .herramientas-clientes,
 .herramientas-proveedores {
+  grid-template-columns: 1fr;
+}
+
+.herramientas-ventas {
   grid-template-columns: 1fr;
 }
 
@@ -466,6 +470,7 @@ html.menu-abierto { overflow: hidden; }
   .herramientas-descuentos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .herramientas-clientes,
   .herramientas-proveedores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .herramientas-ventas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .app-superior,
   .app-lateral { padding-inline: var(--espacio-4); }
   .app-contenido { padding: var(--espacio-5) var(--espacio-4); }
@@ -523,3 +528,33 @@ html.menu-abierto { overflow: hidden; }
 
 .actividad-texto { margin: 0; overflow-wrap: anywhere; }
 .actividad-meta { margin: 0; font-size: var(--texto-sm); color: var(--color-texto-suave); }
+
+/* --- Tirilla de 80 mm (T54) ------------------------------------------------
+   En pantalla está oculta. Al imprimir se oculta toda la aplicación y queda
+   solo la tirilla, con el papel de 80 mm de ancho y alto según el contenido. */
+
+#tirilla-impresion { display: none; }
+
+@media print {
+  @page { size: 80mm 297mm; margin: 0; }
+
+  body.imprimiendo-tirilla > *:not(#tirilla-impresion) { display: none !important; }
+
+  body.imprimiendo-tirilla #tirilla-impresion {
+    display: block;
+    width: 72mm;
+    margin: 0 auto;
+    padding: 4mm 0;
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  #tirilla-impresion .tirilla-centro { text-align: center; }
+  #tirilla-impresion hr { border: 0; border-top: 1px dashed currentColor; margin: 6px 0; }
+  #tirilla-impresion .tirilla-fila { display: flex; justify-content: space-between; gap: 8px; }
+  #tirilla-impresion .tirilla-fila span:last-child { text-align: right; white-space: nowrap; }
+  #tirilla-impresion .tirilla-linea { margin-bottom: 4px; }
+  #tirilla-impresion .tirilla-total { font-weight: bold; font-size: 13px; }
+  #tirilla-impresion .tirilla-anulada { text-align: center; border: 2px solid currentColor; padding: 4px; margin: 6px 0; }
+}

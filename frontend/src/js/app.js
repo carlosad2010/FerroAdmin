@@ -7,7 +7,7 @@ import { mostrarDescuentos } from './descuentos.js';
 import { mostrarPedidos } from './pedidos.js';
 import { mostrarClientes } from './clientes.js'; // T43
 import { mostrarProveedores } from './proveedores.js'; // T42
-
+import { mostrarVentasHistorial } from './ventasHistorial.js'; // T54
 
 const vista = document.getElementById('vista');
 
@@ -188,8 +188,8 @@ async function mostrarVista() {
     else montarRestablecer(vista, new URLSearchParams(consulta).get('token') || '');
     return;
   }
-
-  if (!['/', '/login', '/registro', '/dashboard', '/inventario', '/productos','/pedidos', '/clientes', '/proveedores', '/gestion', '/gestion/descuentos', '/sin-permiso'].includes(ruta)) {
+  
+   if (!['/', '/login', '/registro', '/dashboard', '/inventario', '/productos', '/pedidos', '/clientes', '/proveedores', '/ventas/historial', '/gestion', '/gestion/descuentos', '/sin-permiso'].includes(ruta)) {
     mostrar404();
     return;
   }
@@ -239,7 +239,7 @@ async function mostrarVista() {
     mostrarCascaron(cascaronApp, cascaronAuth);
     document.title = 'Clientes | FerroAdmin';
     mostrarClientes(cascaronApp, usuario);
-  } else if (ruta === '/proveedores') {
+    } else if (ruta === '/proveedores') {
     // T42: pantalla de proveedores
     if (!usuario.permisos?.includes('proveedores:ver')) {
       location.hash = '#/sin-permiso';
@@ -248,7 +248,17 @@ async function mostrarVista() {
     mostrarCascaron(cascaronApp, cascaronAuth);
     document.title = 'Proveedores | FerroAdmin';
     mostrarProveedores(cascaronApp, usuario);
+  } else if (ruta === '/ventas/historial') {
+    // T54: historial de ventas (el empleado ve solo las suyas; lo decide el servidor)
+    if (!usuario.permisos?.includes('ventas:crear')) {
+      location.hash = '#/sin-permiso';
+      return;
+    }
+    mostrarCascaron(cascaronApp, cascaronAuth);
+    document.title = 'Historial de ventas | FerroAdmin';
+    mostrarVentasHistorial(cascaronApp, usuario);
   } else if (ruta === '/gestion') {
+    
     if (!usuario.permisos?.includes('usuarios:gestionar')) {
       location.hash = '#/sin-permiso';
       return;
