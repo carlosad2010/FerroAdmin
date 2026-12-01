@@ -54,6 +54,7 @@ const plantilla = (usuario) =>
       <section class="tarjeta seccion" aria-labelledby="t-ingresos">
         <div class="seccion-cabecera">
           <h2 id="t-ingresos">Documentos de ingreso</h2>
+          ${usuario.permisos?.includes('ingresos:crear') ? '<a class="btn btn-acento" href="#/inventario/ingresos/nuevo">Registrar ingreso</a>' : ''}
         </div>
         <div id="mensaje" role="alert"></div>
         <div id="listado"></div>
