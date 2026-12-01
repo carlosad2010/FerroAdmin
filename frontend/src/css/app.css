@@ -558,3 +558,16 @@ html.menu-abierto { overflow: hidden; }
   #tirilla-impresion .tirilla-total { font-weight: bold; font-size: 13px; }
   #tirilla-impresion .tirilla-anulada { text-align: center; border: 2px solid currentColor; padding: 4px; margin: 6px 0; }
 }
+
+/* Panel de ventas del Dashboard (T61): cuatro tarjetas y la tabla del ranking separada de ellas */
+.indicadores-ventas {
+  margin-bottom: 16px;
+}
+
+@media (min-width: 640px) {
+  .indicadores-ventas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1280px) {
+  .indicadores-ventas { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
