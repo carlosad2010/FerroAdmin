@@ -39,6 +39,10 @@ const COLUMNAS = [
         ? '<span class="insignia">Anulado</span>'
         : '<span class="insignia insignia-ok">Registrado</span>',
   },
+  {
+    titulo: 'Documento',
+    celda: (ingreso) => `<a class="btn" href="#/inventario/ingresos/${ingreso.id}">Ver</a>`,
+  },
 ];
 
 const plantilla = (usuario) =>
