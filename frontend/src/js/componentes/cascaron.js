@@ -35,6 +35,7 @@ const MENU = [
     opciones: [
       { ruta: '/inventario', texto: 'Inventario', icono: 'i-caja', permiso: 'productos:ver' },
       { ruta: '/productos', texto: 'Productos', icono: 'i-etiqueta', permiso: 'productos:ver' },
+      { ruta: '/inventario/ingresos', texto: 'Ingresos', icono: 'i-intercambio', permiso: 'ingresos:ver' },
     ],
   },
 

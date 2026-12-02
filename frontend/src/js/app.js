@@ -267,6 +267,33 @@ async function mostrarVista() {
     mostrarCascaron(cascaronApp, cascaronAuth);
     document.title = 'Historial de ventas | FerroAdmin';
     mostrarVentasHistorial(cascaronApp, usuario);
+  } else if (ruta === '/inventario/ingresos') {
+    // T66: lista de ingresos de mercancía
+    if (!usuario.permisos?.includes('ingresos:ver')) {
+      location.hash = '#/sin-permiso';
+      return;
+    }
+    mostrarCascaron(cascaronApp, cascaronAuth);
+    document.title = 'Ingresos | FerroAdmin';
+    mostrarIngresos(cascaronApp, usuario);
+  } else if (ruta === '/inventario/ingresos/nuevo') {
+    // T66: registrar un ingreso (también se llega desde "Recibir mercancía" con ?pedido=ID)
+    if (!usuario.permisos?.includes('ingresos:crear')) {
+      location.hash = '#/sin-permiso';
+      return;
+    }
+    mostrarCascaron(cascaronApp, cascaronAuth);
+    document.title = 'Nuevo ingreso | FerroAdmin';
+    mostrarNuevoIngreso(cascaronApp, usuario, new URLSearchParams(consulta).get('pedido') ?? '');
+  } else if (rutaIngreso) {
+    // T66: documento de un ingreso (imprimible en hoja carta)
+    if (!usuario.permisos?.includes('ingresos:ver')) {
+      location.hash = '#/sin-permiso';
+      return;
+    }
+    mostrarCascaron(cascaronApp, cascaronAuth);
+    document.title = 'Documento de ingreso | FerroAdmin';
+    mostrarIngresoDocumento(cascaronApp, usuario, Number(rutaIngreso[1]));
   } else if (ruta === '/gestion') {
     
     if (!usuario.permisos?.includes('usuarios:gestionar')) {
