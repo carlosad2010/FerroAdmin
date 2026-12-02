@@ -83,7 +83,13 @@ const plantilla = (usuario) =>
         </section>
 
         <aside class="tarjeta seccion pos-carrito" aria-labelledby="t-carrito">
-          <h2 id="t-carrito">Carrito</h2>
+        <button type="button" class="pos-carrito-barra" id="carrito-barra" aria-expanded="false" aria-controls="carrito-contenido">
+        <span>Carrito (<span id="carrito-cantidad">0</span>)</span>
+        <strong id="carrito-total">$ 0</strong>
+        <span>Ver y cobrar</span>
+        </button>
+        <div class="pos-carrito-contenido" id="carrito-contenido">
+        <h2 id="t-carrito">Carrito</h2>          
           <div id="carrito"></div>
           <div id="aviso-venta" class="aviso-venta" aria-live="polite"></div>
           <p class="solo-lectores" id="estado-carrito" role="status"></p>
@@ -113,6 +119,7 @@ const plantilla = (usuario) =>
   </div>
   <p id="cambio" class="texto-suave" aria-live="polite"></p>
   <button type="button" class="btn btn-acento" id="cobrar">Cobrar</button>
+</div>
 </div>
         </aside>
       </div>
@@ -357,12 +364,14 @@ const ventaActual = () =>
 
 function actualizarPago() {
   const pago = $('#pago');
-  $('#aviso-venta').innerHTML = '';
+    $('#aviso-venta').innerHTML = '';
   const unidades = estado.carrito.reduce((suma, linea) => suma + linea.cantidad, 0);
+  $('#carrito-cantidad').textContent = String(unidades);
+  $('#carrito-total').textContent = pesos.format(ventaActual().total);
   $('#estado-carrito').textContent =
     unidades === 0
       ? 'Carrito vacío'
-      : `Carrito: ${unidades} ${unidades === 1 ? 'unidad' : 'unidades'}, total ${pesos.format(ventaActual().total)}`;
+      : `Carrito: ${unidades} ${unidades === 1 ? 'unidad' : 'unidades'}, total ${pesos.format(ventaActual().total)}`; 
   pago.hidden = estado.carrito.length === 0;
   if (pago.hidden) return;
   const efectivo = estado.medioPago === 'efectivo';
@@ -540,6 +549,19 @@ async function cobrar() {
 
 function activarCobro() {
   $('#cobrar').addEventListener('click', cobrar);
+    const panel = $('.pos-carrito');
+  const barra = $('#carrito-barra');
+  const alternarCarrito = (abrir) => {
+    panel.classList.toggle('abierto', abrir);
+    barra.setAttribute('aria-expanded', String(abrir));
+  };
+  barra.addEventListener('click', () => alternarCarrito(!panel.classList.contains('abierto')));
+  panel.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Escape' && panel.classList.contains('abierto')) {
+      alternarCarrito(false);
+      barra.focus();
+    }
+  });
   $('#aviso-venta').addEventListener('click', (evento) => {
     if (evento.target.closest('#imprimir-tirilla') && estado.ultimaVenta) {
       imprimirTirilla(estado.ultimaVenta);
