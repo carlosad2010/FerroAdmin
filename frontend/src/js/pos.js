@@ -84,6 +84,32 @@ const plantilla = (usuario) =>
         <aside class="tarjeta seccion pos-carrito" aria-labelledby="t-carrito">
           <h2 id="t-carrito">Carrito</h2>
           <div id="carrito"></div>
+          <div class="pago" id="pago" hidden>
+  <h3>Pago</h3>
+  <div class="campo">
+    <label for="cliente-buscar">Cliente</label>
+    <input id="cliente-buscar" type="search" maxlength="100" autocomplete="off" placeholder="Nombre o documento" />
+    <div id="cliente-resultados"></div>
+    <p class="texto-suave" id="cliente-elegido"></p>
+  </div>
+  <div class="campo">
+    <label for="medio-pago">Medio de pago</label>
+    <select id="medio-pago">
+      <option value="efectivo">Efectivo</option>
+      <option value="tarjeta">Tarjeta</option>
+      <option value="transferencia">Transferencia</option>
+    </select>
+  </div>
+  <div class="campo" id="campo-recibido">
+    <label for="recibido">Recibido</label>
+    <input id="recibido" type="number" min="0" step="1" inputmode="numeric" />
+  </div>
+  <div class="campo" id="campo-referencia" hidden>
+    <label for="referencia">Referencia (opcional)</label>
+    <input id="referencia" maxlength="60" />
+  </div>
+  <p id="cambio" class="texto-suave" aria-live="polite"></p>
+</div>
         </aside>
       </div>
     `,
@@ -188,6 +214,7 @@ function pintarCarrito() {
     : null;
   if (estado.carrito.length === 0) {
     contenedor.innerHTML = '<p class="texto-suave">Todavía no hay productos en el carrito.</p>';
+    actualizarPago();
     return;
   }
 
@@ -237,6 +264,7 @@ function pintarCarrito() {
       <div><dt>IVA (estimado)</dt><dd>${esc(pesos.format(venta.iva))}</dd></div>
       <div class="carrito-total"><dt>Total</dt><dd>${esc(pesos.format(venta.total))}</dd></div>
     </dl>`;
+    actualizarPago();
   if (selectorEnfocado) contenedor.querySelector(selectorEnfocado)?.focus();
 }
 
@@ -314,6 +342,112 @@ function activarDescuentos() {
   });
 }
 
+const ventaActual = () =>
+  calcularVenta(
+    estado.carrito.map((linea) => ({
+      ...linea,
+      descuento: estado.descuentos.find((d) => d.id === linea.descuentoId) ?? null,
+    })),
+    estado.descuentos.find((d) => d.id === estado.descuentoVentaId) ?? null,
+  );
+
+function actualizarPago() {
+  const pago = $('#pago');
+  pago.hidden = estado.carrito.length === 0;
+  if (pago.hidden) return;
+  const efectivo = estado.medioPago === 'efectivo';
+  $('#campo-recibido').hidden = !efectivo;
+  $('#campo-referencia').hidden = efectivo;
+  const total = ventaActual().total;
+  let texto = '';
+  if (efectivo) {
+    const recibido = Number(estado.recibido);
+    if (estado.recibido === '') texto = `Total a cobrar: ${pesos.format(total)}`;
+    else if (recibido >= total) texto = `Cambio: ${pesos.format(recibido - total)}`;
+    else texto = `Falta: ${pesos.format(total - recibido)}`;
+  }
+  $('#cambio').textContent = texto;
+}
+
+function pintarCliente() {
+  $('#cliente-elegido').innerHTML = estado.cliente
+    ? `Cliente: <strong>${esc(estado.cliente.nombre)}</strong> (${esc(estado.cliente.numeroDocumento)}) <button type="button" class="btn btn-pequeno btn-secundario" id="quitar-cliente">Quitar</button>`
+    : 'Cliente: Consumidor final';
+}
+
+function pintarClientes() {
+  const lista = $('#cliente-resultados');
+  if (estado.clientesEncontrados.length > 0) {
+    lista.innerHTML = `<ul class="cliente-resultados">${estado.clientesEncontrados
+      .map((c) => `<li><button type="button" class="btn btn-secundario" data-cliente="${c.id}">${esc(c.nombre)} · ${esc(c.numeroDocumento)}</button></li>`)
+      .join('')}</ul>`;
+  } else {
+    lista.innerHTML = estado.consultaCliente.length >= 2 ? '<p class="texto-suave">Sin resultados.</p>' : '';
+  }
+}
+
+async function buscarClientes(texto) {
+  const vista = estado;
+  const turno = ++vista.peticionClientes;
+  vista.consultaCliente = texto;
+  if (texto.length < 2) {
+    vista.clientesEncontrados = [];
+    pintarClientes();
+    return;
+  }
+  try {
+    const parametros = new URLSearchParams({ buscar: texto, limite: '5' });
+    const { data } = await api(`/clientes?${parametros}`);
+    if (vista !== estado || !esPantallaActual() || turno !== vista.peticionClientes) return;
+    vista.clientesEncontrados = data;
+    pintarClientes();
+  } catch (error) {
+    if (vista === estado && esPantallaActual() && error.codigo !== 'NO_AUTENTICADO') {
+      $('#cliente-resultados').innerHTML = `<p class="mensaje mensaje-error">${esc(mensajeDe(error))}</p>`;
+    }
+  }
+}
+
+function activarPago() {
+  pintarCliente();
+  let temporizador;
+  $('#cliente-buscar').addEventListener('input', (evento) => {
+    clearTimeout(temporizador);
+    const vista = estado;
+    temporizador = setTimeout(() => {
+      if (vista !== estado || !esPantallaActual()) return;
+      buscarClientes(evento.target.value.trim());
+    }, ESPERA_BUSQUEDA_MS);
+  });
+  $('#cliente-resultados').addEventListener('click', (evento) => {
+    const boton = evento.target.closest('[data-cliente]');
+    if (!boton) return;
+    estado.cliente = estado.clientesEncontrados.find((c) => c.id === Number(boton.dataset.cliente)) ?? null;
+    estado.clientesEncontrados = [];
+    estado.consultaCliente = '';
+    $('#cliente-buscar').value = '';
+    pintarClientes();
+    pintarCliente();
+  });
+  $('#cliente-elegido').addEventListener('click', (evento) => {
+    if (!evento.target.closest('#quitar-cliente')) return;
+    estado.cliente = null;
+    pintarCliente();
+    $('#cliente-buscar').focus();
+  });
+  $('#medio-pago').addEventListener('change', (evento) => {
+    estado.medioPago = evento.target.value;
+    actualizarPago();
+  });
+  $('#recibido').addEventListener('input', (evento) => {
+    estado.recibido = evento.target.value;
+    actualizarPago();
+  });
+  $('#referencia').addEventListener('input', (evento) => {
+    estado.referencia = evento.target.value.trim();
+  });
+}
+
 function activarFiltros() {
   let temporizador;
   $('#buscar').addEventListener('input', (evento) => {
@@ -346,6 +480,13 @@ export function mostrarPos(contenedor, usuario) {
     carrito: [],
     descuentos: [],
     descuentoVentaId: null,
+    cliente: null,
+    clientesEncontrados: [],
+    consultaCliente: '',
+    peticionClientes: 0,
+    medioPago: 'efectivo',
+    recibido: '',
+    referencia: '',
     meta: { total: 0, pagina: 1, limite: PRODUCTOS_POR_PAGINA, totalPaginas: 0 },
   };
   raiz.innerHTML = plantilla(usuario);
@@ -353,6 +494,7 @@ export function mostrarPos(contenedor, usuario) {
   activarFiltros();
   activarCarrito();
   activarDescuentos();
+  activarPago();
   pintarCarrito();
   activarPaginacion($('#paginacion'), (numero) => {
     estado.pagina = numero;

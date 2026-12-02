@@ -591,3 +591,8 @@ html.menu-abierto { overflow: hidden; }
 
 .carrito-descuento { display: grid; gap: var(--espacio-1); font-size: 0.9rem; }
 .carrito-descuento select { width: 100%; }
+
+.pago { display: grid; gap: var(--espacio-2); margin-top: var(--espacio-3); padding-top: var(--espacio-3); border-top: 1px solid rgba(0, 0, 0, 0.12); }
+.pago [hidden], .pago[hidden] { display: none; }
+.cliente-resultados { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--espacio-1); }
+.cliente-resultados .btn { width: 100%; text-align: left; }
