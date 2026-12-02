@@ -45,10 +45,10 @@ const tarjetaProducto = (producto) => {
         <h3>${esc(producto.nombre)}</h3>
         <div class="producto-resumen">
           <strong>${esc(pesos.format(producto.precio))}</strong>
-          <span>${producto.stock} unidades</span>
+          <span>${producto.stock} ${producto.stock === 1 ? 'unidad' : 'unidades'}</span>
         </div>
         <span class="insignia ${clase}">${esc(texto)}</span>
-        <button type="button" class="btn btn-pequeno btn-primario" data-agregar="${producto.id}"${producto.stock <= 0 ? ' disabled' : ''}>Agregar</button>
+        <button type="button" class="btn btn-pequeno btn-primario" data-agregar="${producto.id}" aria-label="Agregar ${esc(producto.nombre)} al carrito"${producto.stock <= 0 ? ' disabled' : ''}>Agregar</button>
       </div>
     </article>`;
 };
@@ -86,6 +86,7 @@ const plantilla = (usuario) =>
           <h2 id="t-carrito">Carrito</h2>
           <div id="carrito"></div>
           <div id="aviso-venta" class="aviso-venta" aria-live="polite"></div>
+          <p class="solo-lectores" id="estado-carrito" role="status"></p>
           <div class="pago" id="pago" hidden>
   <h3>Pago</h3>
   <div class="campo">
@@ -357,6 +358,11 @@ const ventaActual = () =>
 function actualizarPago() {
   const pago = $('#pago');
   $('#aviso-venta').innerHTML = '';
+  const unidades = estado.carrito.reduce((suma, linea) => suma + linea.cantidad, 0);
+  $('#estado-carrito').textContent =
+    unidades === 0
+      ? 'Carrito vacío'
+      : `Carrito: ${unidades} ${unidades === 1 ? 'unidad' : 'unidades'}, total ${pesos.format(ventaActual().total)}`;
   pago.hidden = estado.carrito.length === 0;
   if (pago.hidden) return;
   const efectivo = estado.medioPago === 'efectivo';
