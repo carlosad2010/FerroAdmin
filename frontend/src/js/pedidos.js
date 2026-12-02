@@ -110,6 +110,12 @@ function botonesAccion(pedido) {
   ) {
     acciones.push(`<button class="btn btn-pequeno btn-primario" type="button" data-accion="cerrar" data-id="${pedido.id}">Cerrar pedido</button>`);
   }
+  if (
+    (pedido.estado === 'enviado' || pedido.estado === 'recibido_parcial') &&
+    estado.usuario.permisos?.includes('ingresos:crear')
+  ) {
+    acciones.push(`<a class="btn btn-pequeno btn-primario" href="#/inventario/ingresos/nuevo?pedido=${pedido.id}">Recibir mercancía</a>`);
+  }
   return acciones.join('');
 }
 

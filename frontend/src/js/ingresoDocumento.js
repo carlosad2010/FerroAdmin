@@ -1,7 +1,8 @@
-// T66 (D): documento de un ingreso de mercancía (#/inventario/ingresos/:id), imprimible en hoja carta.
-// Es un documento interno, sin validez fiscal (CONTRATO_API.md §5.13).
+// T66 (D/E): documento de un ingreso de mercancía (#/inventario/ingresos/:id), imprimible en hoja carta,
+// con anulación (solo administrador). Es un documento interno, sin validez fiscal (CONTRATO_API.md §5.13).
 import { api, ErrorApi } from './api.js';
 import { cascaronHtml, activarCascaron } from './componentes/cascaron.js';
+import { abrirModal, campo, marcar } from './componentes/modal.js';
 import { esc } from './componentes/formato.js';
 
 let raiz;
@@ -136,6 +137,31 @@ const plantilla = (usuario) =>
     `,
   });
 
+/** Anula el ingreso: pide el motivo (5 a 255 caracteres) y recarga el documento. */
+function abrirAnulacion(ingreso) {
+  abrirModal({
+    contenedor: raiz,
+    titulo: `Anular ${esc(ingreso.numero)}`,
+    textoAccion: 'Anular ingreso',
+    claseAccion: 'btn-peligro',
+    cuerpo: `
+      <p>Se anula el ingreso completo. Las unidades recibidas salen del inventario y el pedido vuelve a su estado anterior. No se puede deshacer.</p>
+      ${campo('motivo', 'Motivo de la anulación', '<textarea id="motivo" maxlength="255" rows="3"></textarea>')}
+    `,
+    alConfirmar: async (form) => {
+      const motivo = form.querySelector('#motivo').value.trim();
+      const mensaje = motivo.length < 5 ? 'El motivo debe tener entre 5 y 255 caracteres.' : '';
+      if (!marcar(form, 'motivo', mensaje)) return '';
+      await api(`/ingresos/${ingreso.id}/anular`, { metodo: 'POST', cuerpo: { motivo } });
+      return `Ingreso ${ingreso.numero} anulado correctamente.`;
+    },
+    alExito: async (texto) => {
+      await cargarIngreso();
+      $('#mensaje').innerHTML = `<p class="mensaje mensaje-exito">${esc(texto)}</p>`;
+    },
+  });
+}
+
 async function cargarIngreso() {
   const vista = estado;
   try {
@@ -143,7 +169,11 @@ async function cargarIngreso() {
     if (vista !== estado || !esPantallaActual(vista.id)) return;
     vista.ingreso = data;
     $('#documento').innerHTML = documentoHtml(data);
-    $('#acciones').innerHTML = '<button type="button" class="btn btn-acento" id="btn-imprimir">Imprimir</button>';
+    const botonAnular =
+      vista.puedeAnular && data.estado === 'registrado'
+        ? '<button type="button" class="btn btn-peligro" id="btn-anular">Anular ingreso</button> '
+        : '';
+    $('#acciones').innerHTML = `${botonAnular}<button type="button" class="btn btn-acento" id="btn-imprimir">Imprimir</button>`;
   } catch (error) {
     if (vista !== estado || !esPantallaActual(vista.id)) return;
     $('#documento').innerHTML = '';
@@ -155,11 +185,18 @@ async function cargarIngreso() {
 
 export function mostrarIngresoDocumento(contenedor, usuario, id) {
   raiz = contenedor;
-  estado = { usuario, id, ingreso: null };
+  estado = {
+    usuario,
+    id,
+    ingreso: null,
+    puedeAnular: usuario.permisos?.includes('ingresos:anular') ?? false,
+  };
   raiz.innerHTML = plantilla(usuario);
   activarCascaron(raiz);
   $('#acciones').addEventListener('click', (evento) => {
-    if (evento.target.closest('#btn-imprimir') && estado.ingreso) imprimirIngreso(estado.ingreso);
+    if (!estado.ingreso) return;
+    if (evento.target.closest('#btn-imprimir')) imprimirIngreso(estado.ingreso);
+    if (evento.target.closest('#btn-anular')) abrirAnulacion(estado.ingreso);
   });
   cargarIngreso();
 }
