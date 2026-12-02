@@ -555,13 +555,18 @@ function activarCobro() {
     panel.classList.toggle('abierto', abrir);
     barra.setAttribute('aria-expanded', String(abrir));
   };
-  barra.addEventListener('click', () => alternarCarrito(!panel.classList.contains('abierto')));
-  panel.addEventListener('keydown', (evento) => {
+  barra.addEventListener('click', () => alternarCarrito(!panel.classList.contains('abierto')))
+  const cerrarConEsc = (evento) => {
+    if (!panel.isConnected) {
+      document.removeEventListener('keydown', cerrarConEsc);
+      return;
+    }
     if (evento.key === 'Escape' && panel.classList.contains('abierto')) {
       alternarCarrito(false);
       barra.focus();
     }
-  });
+  };
+  document.addEventListener('keydown', cerrarConEsc);
   $('#aviso-venta').addEventListener('click', (evento) => {
     if (evento.target.closest('#imprimir-tirilla') && estado.ultimaVenta) {
       imprimirTirilla(estado.ultimaVenta);
