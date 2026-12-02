@@ -1690,5 +1690,3 @@ Tipo: Back = backend, Front = frontend, Doc = documento, QA = pruebas. Tamaño: 
 **Carga por persona** (días): Carlos 10, Andrés 10, Aaron 10 y Rafaela 10,5 (con la T64 opcional); unos 41 días-persona en total con la T67.
 
 **Para no bloquear al equipo:** las tareas que destraban a más gente se fusionan primero: T27, T28, T29, T33 y T35. T36 (login) y T32 (filtro por estado) se pueden hacer mientras tanto.
-
-Soy yo Aaron Pryor no el bug 
