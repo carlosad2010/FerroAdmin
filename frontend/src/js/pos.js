@@ -4,6 +4,7 @@ import { cascaronHtml, activarCascaron } from './componentes/cascaron.js';
 import { esc } from './componentes/formato.js';
 import { paginacionHtml, activarPaginacion } from './componentes/tabla.js';
 import { calcularVenta } from './calculoVenta.js'; // T53
+import { imprimirTirilla } from './tirilla.js'; // T53
 
 const PRODUCTOS_POR_PAGINA = 12;
 const ESPERA_BUSQUEDA_MS = 300;
@@ -84,6 +85,7 @@ const plantilla = (usuario) =>
         <aside class="tarjeta seccion pos-carrito" aria-labelledby="t-carrito">
           <h2 id="t-carrito">Carrito</h2>
           <div id="carrito"></div>
+          <div id="aviso-venta" class="aviso-venta" aria-live="polite"></div>
           <div class="pago" id="pago" hidden>
   <h3>Pago</h3>
   <div class="campo">
@@ -109,6 +111,7 @@ const plantilla = (usuario) =>
     <input id="referencia" maxlength="60" />
   </div>
   <p id="cambio" class="texto-suave" aria-live="polite"></p>
+  <button type="button" class="btn btn-acento" id="cobrar">Cobrar</button>
 </div>
         </aside>
       </div>
@@ -353,6 +356,7 @@ const ventaActual = () =>
 
 function actualizarPago() {
   const pago = $('#pago');
+  $('#aviso-venta').innerHTML = '';
   pago.hidden = estado.carrito.length === 0;
   if (pago.hidden) return;
   const efectivo = estado.medioPago === 'efectivo';
@@ -448,6 +452,95 @@ function activarPago() {
   });
 }
 
+function cuerpoVenta() {
+  const cuerpo = {
+    items: estado.carrito.map((linea) => ({
+      productoId: linea.productoId,
+      cantidad: linea.cantidad,
+      ...(linea.descuentoId ? { descuentoId: linea.descuentoId } : {}),
+    })),
+    medioPago: estado.medioPago,
+  };
+  if (estado.descuentoVentaId) cuerpo.descuentoVentaId = estado.descuentoVentaId;
+  if (estado.cliente) cuerpo.clienteId = estado.cliente.id;
+  if (estado.medioPago === 'efectivo') cuerpo.recibido = Number(estado.recibido);
+  else if (estado.referencia) cuerpo.referencia = estado.referencia;
+  return cuerpo;
+}
+
+const avisoVenta = (html) => {
+  $('#aviso-venta').innerHTML = html;
+};
+
+async function cobrar() {
+  if (estado.cobrando || estado.carrito.length === 0) return;
+  if (
+    estado.medioPago === 'efectivo' &&
+    (estado.recibido === '' || Number(estado.recibido) < ventaActual().total)
+  ) {
+    avisoVenta('<p class="mensaje mensaje-error" role="alert">El valor recibido no cubre el total de la venta.</p>');
+    $('#recibido').focus();
+    return;
+  }
+  const vista = estado;
+  vista.cobrando = true;
+  const boton = $('#cobrar');
+  boton.disabled = true;
+  boton.textContent = 'Cobrando…';
+  avisoVenta('');
+  try {
+    const { data: venta } = await api('/ventas', { metodo: 'POST', cuerpo: cuerpoVenta() });
+    if (vista !== estado || !esPantallaActual()) return;
+    vista.ultimaVenta = venta;
+    vista.carrito = [];
+    vista.descuentoVentaId = null;
+    vista.cliente = null;
+    vista.recibido = '';
+    vista.referencia = '';
+    vista.medioPago = 'efectivo';
+    $('#recibido').value = '';
+    $('#referencia').value = '';
+    $('#medio-pago').value = 'efectivo';
+    pintarCarrito();
+    pintarCliente();
+    const cambio =
+      typeof venta.cambio === 'number' && venta.cambio > 0
+        ? ` Cambio: ${esc(pesos.format(venta.cambio))}.`
+        : '';
+    avisoVenta(
+      `<div class="mensaje mensaje-exito" role="status"><p>Venta ${esc(venta.numero)} registrada. Total: ${esc(pesos.format(venta.total))}.${cambio}</p><button type="button" class="btn btn-pequeno btn-secundario" id="imprimir-tirilla">Imprimir tirilla</button></div>`,
+    );
+    $('#imprimir-tirilla').focus();
+    cargarProductos();
+  } catch (error) {
+    if (vista !== estado || !esPantallaActual() || error.codigo === 'NO_AUTENTICADO') return;
+    const detalles =
+      Array.isArray(error.detalles) && error.detalles.length > 0
+        ? `<ul>${error.detalles.map((d) => `<li>${esc(d.mensaje ?? '')}</li>`).join('')}</ul>`
+        : '';
+        avisoVenta(`<div class="mensaje mensaje-error" role="alert"><div><p>${esc(mensajeDe(error))}</p>${detalles}</div></div>`);
+    if (error.codigo === 'STOCK_INSUFICIENTE') cargarProductos();
+  } finally {
+    vista.cobrando = false;
+    if (vista === estado && esPantallaActual()) {
+      const actual = $('#cobrar');
+      if (actual) {
+        actual.disabled = false;
+        actual.textContent = 'Cobrar';
+      }
+    }
+  }
+}
+
+function activarCobro() {
+  $('#cobrar').addEventListener('click', cobrar);
+  $('#aviso-venta').addEventListener('click', (evento) => {
+    if (evento.target.closest('#imprimir-tirilla') && estado.ultimaVenta) {
+      imprimirTirilla(estado.ultimaVenta);
+    }
+  });
+}
+
 function activarFiltros() {
   let temporizador;
   $('#buscar').addEventListener('input', (evento) => {
@@ -487,6 +580,8 @@ export function mostrarPos(contenedor, usuario) {
     medioPago: 'efectivo',
     recibido: '',
     referencia: '',
+    cobrando: false,
+    ultimaVenta: null,
     meta: { total: 0, pagina: 1, limite: PRODUCTOS_POR_PAGINA, totalPaginas: 0 },
   };
   raiz.innerHTML = plantilla(usuario);
@@ -495,6 +590,7 @@ export function mostrarPos(contenedor, usuario) {
   activarCarrito();
   activarDescuentos();
   activarPago();
+  activarCobro();
   pintarCarrito();
   activarPaginacion($('#paginacion'), (numero) => {
     estado.pagina = numero;
