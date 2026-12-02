@@ -571,3 +571,11 @@ html.menu-abierto { overflow: hidden; }
 @media (min-width: 1280px) {
   .indicadores-ventas { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/* T53: punto de venta (#/ventas) */
+.pos { display: grid; gap: var(--espacio-3); }
+.pos-carrito { align-self: start; }
+@media (min-width: 900px) {
+  .pos { grid-template-columns: minmax(0, 1fr) 340px; }
+  .pos-carrito { position: sticky; top: var(--espacio-3); }
+}
