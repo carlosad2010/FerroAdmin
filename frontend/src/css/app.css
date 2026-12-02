@@ -571,36 +571,43 @@ html.menu-abierto { overflow: hidden; }
 @media (min-width: 1280px) {
   .indicadores-ventas { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-/* Documento de ingreso de mercancía (T66): en pantalla y en hoja carta */
-.documento-cabecera { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-bottom: 2px solid currentColor; padding-bottom: 8px; margin-bottom: 12px; }
-.documento-numero { text-align: right; }
-.documento-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 16px; margin: 0 0 16px; }
-.documento-datos dt { font-size: 12px; text-transform: uppercase; opacity: 0.7; }
-.documento-datos dd { margin: 0; font-weight: 600; }
-.documento-desplazable { overflow-x: auto; }
-.documento-tabla { width: 100%; border-collapse: collapse; }
-.documento-tabla th,
-.documento-tabla td { padding: 6px 8px; border-bottom: 1px solid #d9dee7; text-align: left; }
-.documento-tabla th:not(:first-child),
-.documento-tabla td:not(:first-child) { text-align: right; }
-.documento-anulado { border: 2px solid #b42318; color: #b42318; padding: 8px 12px; margin: 0 0 12px; text-align: center; }
-.documento-pie { margin-top: 16px; font-size: 12px; opacity: 0.7; }
 
-#ingreso-impresion { display: none; }
-
-@media print {
-  body.imprimiendo-ingreso > *:not(#ingreso-impresion) { display: none !important; }
-  body.imprimiendo-ingreso #ingreso-impresion {
-    display: block;
-    font-family: Arial, sans-serif;
-    font-size: 12pt;
-    color: #000;
-  }
+/* T53: punto de venta (#/ventas) */
+.pos { display: grid; gap: var(--espacio-3); }
+.pos-carrito { align-self: start; }
+@media (min-width: 900px) {
+  .pos { grid-template-columns: minmax(0, 1fr) 340px; }
+  .pos-carrito { position: sticky; top: var(--espacio-3); }
 }
-/* Documento de ingreso en celular (T66): que la tabla quepa y el número no quede corrido */
-@media (max-width: 639px) {
-  .documento-numero { text-align: left; }
-  .documento-tabla { font-size: 13px; }
-  .documento-tabla th,
-  .documento-tabla td { padding: 6px 3px; }
+
+.carrito-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--espacio-2); }
+.carrito-linea { display: grid; gap: var(--espacio-1); padding-bottom: var(--espacio-2); border-bottom: 1px solid rgba(0, 0, 0, 0.12); }
+.carrito-linea-titulo, .carrito-linea-cantidad { display: flex; align-items: center; justify-content: space-between; gap: var(--espacio-2); }
+.carrito-linea-cantidad input { width: 4rem; text-align: center; }
+.carrito-totales { margin: var(--espacio-3) 0 0; display: grid; gap: var(--espacio-1); }
+.carrito-totales div { display: flex; justify-content: space-between; }
+.carrito-totales dt, .carrito-totales dd { margin: 0; }
+.carrito-total { font-size: 1.15rem; font-weight: 700; }
+
+.carrito-descuento { display: grid; gap: var(--espacio-1); font-size: 0.9rem; }
+.carrito-descuento select { width: 100%; }
+
+.pago { display: grid; gap: var(--espacio-2); margin-top: var(--espacio-3); padding-top: var(--espacio-3); border-top: 1px solid rgba(0, 0, 0, 0.12); }
+.pago [hidden], .pago[hidden] { display: none; }
+.cliente-resultados { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--espacio-1); }
+.cliente-resultados .btn { width: 100%; text-align: left; }
+
+.aviso-venta { margin-top: var(--espacio-2); }
+.aviso-venta ul { margin: var(--espacio-1) 0 0; padding-left: 1.2rem; }
+#cobrar { width: 100%; }
+
+.solo-lectores { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.pos-carrito-barra { display: none; }
+@media (max-width: 899px) {
+  .pos { padding-bottom: 4.5rem; }
+  .pos-carrito { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; padding: 0; border-radius: 12px 12px 0 0; max-height: 85vh; overflow-y: auto; box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.15); }
+  .pos-carrito-barra { display: flex; align-items: center; justify-content: space-between; gap: var(--espacio-2); width: 100%; min-height: 3.5rem; padding: var(--espacio-2) var(--espacio-3); border: 0; background: inherit; font: inherit; font-weight: 600; cursor: pointer; position: sticky; top: 0; }
+  .pos-carrito-contenido { display: none; padding: 0 var(--espacio-3) var(--espacio-3); }
+  .pos-carrito.abierto .pos-carrito-contenido { display: block; }
 }

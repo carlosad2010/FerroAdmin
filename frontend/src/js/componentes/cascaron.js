@@ -25,6 +25,7 @@ const MENU = [
   {
     grupo: 'Operación',
     opciones: [
+      { ruta: '/ventas', texto: 'Ventas', icono: 'i-pedido', permiso: 'ventas:crear' },
       { ruta: '/pedidos', texto: 'Pedidos', icono: 'i-pedido', permiso: 'pedidos:editar' },
       { ruta: '/ventas/historial', texto: 'Historial de ventas', icono: 'i-pedido', permiso: 'ventas:crear' },
     ],
