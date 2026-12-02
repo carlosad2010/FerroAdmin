@@ -34,7 +34,7 @@ const fechaHora = (iso) =>
 const COLUMNAS = [
   { titulo: 'Número', celda: (ingreso) => `<strong style="white-space: nowrap">${esc(ingreso.numero)}</strong>` },
   { titulo: 'Fecha', celda: (ingreso) => esc(fechaHora(ingreso.creadoEn)) },
-  { titulo: 'Pedido', celda: (ingreso) => esc(ingreso.pedido?.numero ?? '') },
+  { titulo: 'Pedido', celda: (ingreso) => `<span style="white-space: nowrap">${esc(ingreso.pedido?.numero ?? '')}</span>` },
   { titulo: 'Proveedor', celda: (ingreso) => esc(ingreso.proveedor?.nombre ?? '') },
   { titulo: 'Recibido por', celda: (ingreso) => esc(ingreso.recibidoPor?.nombre ?? '') },
   {
