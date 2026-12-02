@@ -579,3 +579,12 @@ html.menu-abierto { overflow: hidden; }
   .pos { grid-template-columns: minmax(0, 1fr) 340px; }
   .pos-carrito { position: sticky; top: var(--espacio-3); }
 }
+
+.carrito-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--espacio-2); }
+.carrito-linea { display: grid; gap: var(--espacio-1); padding-bottom: var(--espacio-2); border-bottom: 1px solid rgba(0, 0, 0, 0.12); }
+.carrito-linea-titulo, .carrito-linea-cantidad { display: flex; align-items: center; justify-content: space-between; gap: var(--espacio-2); }
+.carrito-linea-cantidad input { width: 4rem; text-align: center; }
+.carrito-totales { margin: var(--espacio-3) 0 0; display: grid; gap: var(--espacio-1); }
+.carrito-totales div { display: flex; justify-content: space-between; }
+.carrito-totales dt, .carrito-totales dd { margin: 0; }
+.carrito-total { font-size: 1.15rem; font-weight: 700; }

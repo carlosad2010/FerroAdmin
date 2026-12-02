@@ -3,6 +3,7 @@ import { api, ErrorApi } from './api.js';
 import { cascaronHtml, activarCascaron } from './componentes/cascaron.js';
 import { esc } from './componentes/formato.js';
 import { paginacionHtml, activarPaginacion } from './componentes/tabla.js';
+import { calcularVenta } from './calculoVenta.js'; // T53
 
 const PRODUCTOS_POR_PAGINA = 12;
 const ESPERA_BUSQUEDA_MS = 300;
@@ -46,6 +47,7 @@ const tarjetaProducto = (producto) => {
           <span>${producto.stock} unidades</span>
         </div>
         <span class="insignia ${clase}">${esc(texto)}</span>
+        <button type="button" class="btn btn-pequeno btn-primario" data-agregar="${producto.id}"${producto.stock <= 0 ? ' disabled' : ''}>Agregar</button>
       </div>
     </article>`;
 };
@@ -81,7 +83,7 @@ const plantilla = (usuario) =>
 
         <aside class="tarjeta seccion pos-carrito" aria-labelledby="t-carrito">
           <h2 id="t-carrito">Carrito</h2>
-          <p class="texto-suave" id="carrito">Todavía no hay productos en el carrito.</p>
+          <div id="carrito"></div>
         </aside>
       </div>
     `,
@@ -143,6 +145,94 @@ async function cargarCategorias() {
   }
 }
 
+const lineaDe = (id) => estado.carrito.find((linea) => linea.productoId === id);
+
+function agregarAlCarrito(producto) {
+  const linea = lineaDe(producto.id);
+  if (linea) {
+    if (linea.cantidad < linea.stock) linea.cantidad += 1;
+  } else if (producto.stock > 0) {
+    estado.carrito.push({
+      productoId: producto.id,
+      nombre: producto.nombre,
+      precio: producto.precio,
+      tarifaIva: producto.tarifaIva,
+      stock: producto.stock,
+      cantidad: 1,
+    });
+  }
+  pintarCarrito();
+}
+
+function cambiarCantidad(id, cantidad) {
+  const linea = lineaDe(id);
+  if (!linea) return;
+  linea.cantidad = Math.min(Math.max(Math.trunc(cantidad) || 1, 1), linea.stock);
+  pintarCarrito();
+}
+
+function quitarDelCarrito(id) {
+  estado.carrito = estado.carrito.filter((linea) => linea.productoId !== id);
+  pintarCarrito();
+}
+
+function pintarCarrito() {
+  const contenedor = $('#carrito');
+  if (estado.carrito.length === 0) {
+    contenedor.innerHTML = '<p class="texto-suave">Todavía no hay productos en el carrito.</p>';
+    return;
+  }
+  const venta = calcularVenta(estado.carrito);
+  const filas = venta.lineas
+    .map(
+      (linea) => `
+      <li class="carrito-linea">
+        <div class="carrito-linea-titulo">
+          <strong>${esc(linea.nombre)}</strong>
+          <button type="button" class="btn btn-pequeno btn-peligro" data-quitar="${linea.productoId}" aria-label="Quitar ${esc(linea.nombre)} del carrito">Quitar</button>
+        </div>
+        <div class="carrito-linea-cantidad">
+          <button type="button" class="btn btn-pequeno btn-secundario" data-menos="${linea.productoId}" aria-label="Restar una unidad de ${esc(linea.nombre)}"${linea.cantidad <= 1 ? ' disabled' : ''}>&minus;</button>
+          <input type="number" min="1" max="${linea.stock}" value="${linea.cantidad}" data-cantidad="${linea.productoId}" aria-label="Cantidad de ${esc(linea.nombre)}" />
+          <button type="button" class="btn btn-pequeno btn-secundario" data-mas="${linea.productoId}" aria-label="Sumar una unidad de ${esc(linea.nombre)}"${linea.cantidad >= linea.stock ? ' disabled' : ''}>+</button>
+          <span>${esc(pesos.format(linea.subtotal))}</span>
+        </div>
+        ${linea.cantidad >= linea.stock ? `<p class="texto-suave">Máximo disponible: ${linea.stock}</p>` : ''}
+      </li>`,
+    )
+    .join('');
+  contenedor.innerHTML = `
+    <ul class="carrito-lista">${filas}</ul>
+    <dl class="carrito-totales">
+      <div><dt>Subtotal</dt><dd>${esc(pesos.format(venta.subtotal))}</dd></div>
+      <div><dt>IVA (estimado)</dt><dd>${esc(pesos.format(venta.iva))}</dd></div>
+      <div class="carrito-total"><dt>Total</dt><dd>${esc(pesos.format(venta.total))}</dd></div>
+    </dl>`;
+}
+
+function activarCarrito() {
+  $('#listado').addEventListener('click', (evento) => {
+    const boton = evento.target.closest('[data-agregar]');
+    if (!boton) return;
+    const producto = estado.productos.find((p) => p.id === Number(boton.dataset.agregar));
+    if (producto) agregarAlCarrito(producto);
+  });
+
+  const carrito = $('#carrito');
+  carrito.addEventListener('click', (evento) => {
+    const boton = evento.target.closest('button');
+    if (!boton) return;
+    const { quitar, menos, mas } = boton.dataset;
+    if (quitar) quitarDelCarrito(Number(quitar));
+    if (menos) cambiarCantidad(Number(menos), lineaDe(Number(menos)).cantidad - 1);
+    if (mas) cambiarCantidad(Number(mas), lineaDe(Number(mas)).cantidad + 1);
+  });
+  carrito.addEventListener('change', (evento) => {
+    const campo = evento.target.closest('[data-cantidad]');
+    if (campo) cambiarCantidad(Number(campo.dataset.cantidad), Number(campo.value));
+  });
+}
+
 function activarFiltros() {
   let temporizador;
   $('#buscar').addEventListener('input', (evento) => {
@@ -172,11 +262,14 @@ export function mostrarPos(contenedor, usuario) {
     pagina: 1,
     peticion: 0,
     productos: [],
+    carrito: [],
     meta: { total: 0, pagina: 1, limite: PRODUCTOS_POR_PAGINA, totalPaginas: 0 },
   };
   raiz.innerHTML = plantilla(usuario);
   activarCascaron(raiz);
   activarFiltros();
+  activarCarrito();
+  pintarCarrito();
   activarPaginacion($('#paginacion'), (numero) => {
     estado.pagina = numero;
     cargarProductos();
