@@ -157,6 +157,8 @@ function agregarAlCarrito(producto) {
       nombre: producto.nombre,
       precio: producto.precio,
       tarifaIva: producto.tarifaIva,
+      categoriaId: producto.categoria?.id ?? null,
+      descuentoId: null,
       stock: producto.stock,
       cantidad: 1,
     });
@@ -178,11 +180,26 @@ function quitarDelCarrito(id) {
 
 function pintarCarrito() {
   const contenedor = $('#carrito');
+    const enfocado = contenedor.contains(document.activeElement) ? document.activeElement : null;
+  const selectorEnfocado = enfocado
+    ? ['data-quitar', 'data-menos', 'data-mas', 'data-cantidad', 'data-descuento-linea', 'data-descuento-venta']
+        .filter((atributo) => enfocado.hasAttribute(atributo))
+        .map((atributo) => `[${atributo}="${enfocado.getAttribute(atributo)}"]`)[0]
+    : null;
   if (estado.carrito.length === 0) {
     contenedor.innerHTML = '<p class="texto-suave">Todavía no hay productos en el carrito.</p>';
     return;
   }
-  const venta = calcularVenta(estado.carrito);
+
+  const descuentoVenta = estado.descuentos.find((d) => d.id === estado.descuentoVentaId) ?? null;
+  const venta = calcularVenta(
+    estado.carrito.map((linea) => ({
+      ...linea,
+      descuento: estado.descuentos.find((d) => d.id === linea.descuentoId) ?? null,
+    })),
+    descuentoVenta,
+  );
+
   const filas = venta.lineas
     .map(
       (linea) => `
@@ -198,16 +215,29 @@ function pintarCarrito() {
           <span>${esc(pesos.format(linea.subtotal))}</span>
         </div>
         ${linea.cantidad >= linea.stock ? `<p class="texto-suave">Máximo disponible: ${linea.stock}</p>` : ''}
+                ${descuentosDeLinea(linea).length > 0
+          ? `<label class="carrito-descuento">Descuento
+              <select data-descuento-linea="${linea.productoId}">${opcionesDescuento(descuentosDeLinea(linea), linea.descuentoId)}</select>
+            </label>`
+          : ''}
+        ${linea.descuentoValor > 0 ? `<p class="texto-suave">Descuento aplicado: ${esc(pesos.format(linea.descuentoValor))}</p>` : ''}
       </li>`,
     )
     .join('');
   contenedor.innerHTML = `
     <ul class="carrito-lista">${filas}</ul>
+    ${descuentosDeVenta().length > 0
+      ? `<label class="carrito-descuento">Descuento de la venta
+          <select data-descuento-venta="1">${opcionesDescuento(descuentosDeVenta(), estado.descuentoVentaId)}</select>
+        </label>`
+      : ''}
     <dl class="carrito-totales">
       <div><dt>Subtotal</dt><dd>${esc(pesos.format(venta.subtotal))}</dd></div>
+      ${venta.descuento > 0 ? `<div><dt>Descuento</dt><dd>-${esc(pesos.format(venta.descuento))}</dd></div>` : ''}
       <div><dt>IVA (estimado)</dt><dd>${esc(pesos.format(venta.iva))}</dd></div>
       <div class="carrito-total"><dt>Total</dt><dd>${esc(pesos.format(venta.total))}</dd></div>
     </dl>`;
+  if (selectorEnfocado) contenedor.querySelector(selectorEnfocado)?.focus();
 }
 
 function activarCarrito() {
@@ -230,6 +260,57 @@ function activarCarrito() {
   carrito.addEventListener('change', (evento) => {
     const campo = evento.target.closest('[data-cantidad]');
     if (campo) cambiarCantidad(Number(campo.dataset.cantidad), Number(campo.value));
+  });
+}
+
+const descuentosDeLinea = (linea) =>
+  estado.descuentos.filter(
+    (d) =>
+      (d.alcance === 'producto' && d.producto?.id === linea.productoId) ||
+      (d.alcance === 'categoria' && linea.categoriaId !== null && d.categoria?.id === linea.categoriaId),
+  );
+
+const descuentosDeVenta = () => estado.descuentos.filter((d) => d.alcance === 'venta');
+
+const opcionesDescuento = (lista, elegido) =>
+  `<option value="">Sin descuento</option>${lista
+    .map((d) => `<option value="${d.id}"${d.id === elegido ? ' selected' : ''}>${esc(d.nombre)} (${d.porcentaje} %)</option>`)
+    .join('')}`;
+
+async function cargarDescuentos() {
+  const vista = estado;
+  try {
+    const { data } = await api('/descuentos');
+    if (vista !== estado || !esPantallaActual()) return;
+    const hoy = new Date().toISOString().slice(0, 10);
+    vista.descuentos = data.filter(
+      (d) =>
+        d.activo &&
+        (!d.vigenteDesde || String(d.vigenteDesde).slice(0, 10) <= hoy) &&
+        (!d.vigenteHasta || String(d.vigenteHasta).slice(0, 10) >= hoy),
+    );
+    pintarCarrito();
+  } catch (error) {
+    if (vista === estado && esPantallaActual() && error.codigo !== 'NO_AUTENTICADO') {
+      $('#mensaje').innerHTML = `<p class="mensaje mensaje-error">${esc(mensajeDe(error))}</p>`;
+    }
+  }
+}
+
+function activarDescuentos() {
+  $('#carrito').addEventListener('change', (evento) => {
+    const selector = evento.target.closest('select');
+    if (!selector) return;
+    const elegido = selector.value === '' ? null : Number(selector.value);
+    if (selector.dataset.descuentoLinea) {
+      const linea = lineaDe(Number(selector.dataset.descuentoLinea));
+      if (linea) linea.descuentoId = elegido;
+    } else if (selector.dataset.descuentoVenta) {
+      estado.descuentoVentaId = elegido;
+    } else {
+      return;
+    }
+    pintarCarrito();
   });
 }
 
@@ -263,12 +344,15 @@ export function mostrarPos(contenedor, usuario) {
     peticion: 0,
     productos: [],
     carrito: [],
+    descuentos: [],
+    descuentoVentaId: null,
     meta: { total: 0, pagina: 1, limite: PRODUCTOS_POR_PAGINA, totalPaginas: 0 },
   };
   raiz.innerHTML = plantilla(usuario);
   activarCascaron(raiz);
   activarFiltros();
   activarCarrito();
+  activarDescuentos();
   pintarCarrito();
   activarPaginacion($('#paginacion'), (numero) => {
     estado.pagina = numero;
@@ -277,4 +361,5 @@ export function mostrarPos(contenedor, usuario) {
   $('#listado').innerHTML = '<p class="texto-suave">Cargando productos…</p>';
   cargarProductos();
   cargarCategorias();
+    cargarDescuentos();
 }

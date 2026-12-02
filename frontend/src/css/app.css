@@ -588,3 +588,6 @@ html.menu-abierto { overflow: hidden; }
 .carrito-totales div { display: flex; justify-content: space-between; }
 .carrito-totales dt, .carrito-totales dd { margin: 0; }
 .carrito-total { font-size: 1.15rem; font-weight: 700; }
+
+.carrito-descuento { display: grid; gap: var(--espacio-1); font-size: 0.9rem; }
+.carrito-descuento select { width: 100%; }
