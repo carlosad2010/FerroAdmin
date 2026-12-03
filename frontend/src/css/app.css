@@ -572,6 +572,40 @@ html.menu-abierto { overflow: hidden; }
   .indicadores-ventas { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
+/* Documento de ingreso de mercancía (T66): en pantalla y en hoja carta */
+.documento-cabecera { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-bottom: 2px solid currentColor; padding-bottom: 8px; margin-bottom: 12px; }
+.documento-numero { text-align: right; }
+.documento-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 16px; margin: 0 0 16px; }
+.documento-datos dt { font-size: 12px; text-transform: uppercase; opacity: 0.7; }
+.documento-datos dd { margin: 0; font-weight: 600; }
+.documento-desplazable { overflow-x: auto; }
+.documento-tabla { width: 100%; border-collapse: collapse; }
+.documento-tabla th,
+.documento-tabla td { padding: 6px 8px; border-bottom: 1px solid #d9dee7; text-align: left; }
+.documento-tabla th:not(:first-child),
+.documento-tabla td:not(:first-child) { text-align: right; }
+.documento-anulado { border: 2px solid #b42318; color: #b42318; padding: 8px 12px; margin: 0 0 12px; text-align: center; }
+.documento-pie { margin-top: 16px; font-size: 12px; opacity: 0.7; }
+
+#ingreso-impresion { display: none; }
+
+@media print {
+  body.imprimiendo-ingreso > *:not(#ingreso-impresion) { display: none !important; }
+  body.imprimiendo-ingreso #ingreso-impresion {
+    display: block;
+    font-family: Arial, sans-serif;
+    font-size: 12pt;
+    color: #000;
+  }
+}
+/* Documento de ingreso en celular (T66): que la tabla quepa y el número no quede corrido */
+@media (max-width: 639px) {
+  .documento-numero { text-align: left; }
+  .documento-tabla { font-size: 13px; }
+  .documento-tabla th,
+  .documento-tabla td { padding: 6px 3px; }
+}
+
 /* T53: punto de venta (#/ventas) */
 .pos { display: grid; gap: var(--espacio-3); }
 .pos-carrito { align-self: start; }
