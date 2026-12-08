@@ -112,6 +112,7 @@ const buscadorHtml = (buscador) =>
  */
 export const cascaronHtml = ({ usuario, rutaActual, buscador = null, contenido }) => `
   <div class="app">
+    <a class="saltar-contenido" href="#contenido-principal">Saltar al contenido</a>
     <aside class="app-lateral" id="menu-lateral" aria-label="Menú">
       <div class="app-lateral-cabecera">
         <a class="marca" href="#/dashboard">
@@ -141,7 +142,7 @@ export const cascaronHtml = ({ usuario, rutaActual, buscador = null, contenido }
         </div>
       </header>
 
-      <main class="app-contenido">${contenido}</main>
+      <main class="app-contenido" id="contenido-principal" tabindex="-1">${contenido}</main>
     </div>
   </div>
 `;
@@ -152,6 +153,10 @@ export const cascaronHtml = ({ usuario, rutaActual, buscador = null, contenido }
  */
 export const activarCascaron = (raiz) => {
   raiz.querySelector('#btn-salir')?.addEventListener('click', cerrarSesion);
+  raiz.querySelector('.saltar-contenido')?.addEventListener('click', (evento) => {
+    evento.preventDefault();
+    raiz.querySelector('#contenido-principal')?.focus();
+  });
   activarMenuCuenta(raiz);
   activarCampana(raiz);
   activarMenuMovil(raiz);

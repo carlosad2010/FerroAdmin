@@ -9,6 +9,28 @@
   background: var(--color-fondo);
 }
 
+/* Enlace "Saltar al contenido": oculto hasta que recibe el foco con el
+   teclado (primer Tab de la página); entonces aparece arriba a la izquierda,
+   por encima del menú lateral. */
+.saltar-contenido {
+  position: fixed;
+  top: var(--espacio-2);
+  left: var(--espacio-2);
+  z-index: 60;
+  padding: var(--espacio-2) var(--espacio-3);
+  border-radius: var(--radio-md);
+  font-weight: 600;
+  color: var(--color-sobre-acento);
+  background: var(--color-acento);
+  box-shadow: var(--sombra-lg);
+  text-decoration: none;
+  transform: translateY(calc(-100% - var(--espacio-4)));
+}
+.saltar-contenido:focus { transform: none; }
+
+/* El <main> recibe el foco desde ese enlace: sin marco alrededor de toda la pantalla */
+#contenido-principal:focus { outline: none; box-shadow: none; }
+
 /* --- Barra lateral ------------------------------------------------------- */
 
 /* T34: hasta 1023 px el menú es un panel deslizante (drawer) que se abre con
