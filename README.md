@@ -11,7 +11,7 @@ Es una aplicación de una sola página (SPA) hecha entre cuatro personas como pr
 
 ## Qué se puede hacer
 
-- Crear una cuenta, iniciar y cerrar sesión. El login, el registro y la recuperación piden resolver una suma sencilla (CAPTCHA).
+- Crear una cuenta, iniciar y cerrar sesión. El login, el registro y la recuperación piden resolver una suma sencilla (CAPTCHA). Tras 5 claves incorrectas en 15 minutos, el login se bloquea un rato para ese correo desde esa red.
 - Recuperar la clave con un enlace que llega por correo y vence a los 30 minutos.
 - Cambiar la contraseña desde el nombre de usuario, arriba a la derecha.
 - Ver el inventario en tabla (`#/inventario`) o como catálogo con imágenes (`#/productos`).
@@ -26,7 +26,7 @@ Es una aplicación de una sola página (SPA) hecha entre cuatro personas como pr
 | Frontend | HTML, CSS y JavaScript nativo (sin frameworks), empaquetado con Vite |
 | Backend | Node.js 20 o superior y Express |
 | Base de datos | PostgreSQL, con el controlador `pg` |
-| Seguridad | Contraseñas con `bcrypt`, sesión con JWT en una cookie `HttpOnly`, CAPTCHA propio |
+| Seguridad | Contraseñas con `bcrypt`, sesión con JWT en una cookie `HttpOnly`, CAPTCHA propio y límite de intentos de login |
 | Nube | Vercel (aplicación), Supabase (base de datos e imágenes) |
 
 ## Estructura del proyecto
@@ -243,6 +243,8 @@ Vercel ejecuta una revisión diaria de stock a las 7:00 a. m. (hora de Colombia)
 | `La base de datos ... no existe` | Falta `CREATE DATABASE ferroadmin;` (paso 2) |
 | Las tildes se ven como `Ã©` | Cargaste los `.sql` sin `$env:PGCLIENTENCODING="UTF8"`. Vuelve a cargarlos con esa línea |
 | El login dice que no se pudo cargar la verificación | Falta la tabla `captchas`. Ejecuta `sql/migraciones/002_captchas.sql` |
+| El login responde «Error interno al iniciar sesión» | Falta la tabla `intentos_login`. Ejecuta `sql/migraciones/006_intentos_login.sql` |
+| El login dice «Demasiados intentos fallidos» y necesito entrar ya | Espera el tiempo que indica el mensaje, o en tu base local ejecuta `DELETE FROM intentos_login;` |
 | `Cannot find package ...` al arrancar | Falta `npm install` en `backend/` o en `frontend/` |
 | Los correos no llegan | Revisa las variables `SMTP_*` y el spam. El error exacto aparece en la consola del backend |
 | Subir una imagen da error | Faltan las variables `SUPABASE_*` o el bucket `productos` no es público. Mientras tanto, usa una imagen por URL |
@@ -266,4 +268,3 @@ Lo que falta, con detalle en la sección 7 del contrato:
 
 - Enviar el correo de stock bajo (hoy la revisión solo escribe en los registros del servidor).
 - Validar en el servidor los datos del registro (hoy solo los valida el navegador).
-- Limitar los intentos de inicio de sesión.

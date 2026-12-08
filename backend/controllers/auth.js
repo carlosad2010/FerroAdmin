@@ -1,5 +1,6 @@
 import { waitUntil } from '@vercel/functions';
 import { verificarCaptcha } from '../services/captcha.js';
+import { segundosDeBloqueo, registrarFallo, limpiarFallos } from '../services/intentosLogin.js';
 import { enviarCorreoBienvenida, enviarSolicitudAdministrador } from '../services/correo.js';
 import {
   registrarUsuario as registrarUsuarioService,
@@ -90,6 +91,10 @@ export const registrarUsuario = async (req, res) => {
   }
 };
 
+// En Vercel la IP real llega en x-forwarded-for (la primera de la lista); en local, req.ip.
+const obtenerIp = (req) =>
+  String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip;
+
 export const loginUsuario = async (req, res) => {
   try {
     const { email, password, captchaId, captchaRespuesta } = req.body;
@@ -99,6 +104,19 @@ export const loginUsuario = async (req, res) => {
         error: {
           codigo: 'VALIDACION',
           mensaje: 'Correo y contraseña son obligatorios'
+        }
+      });
+    }
+
+    // Limite de intentos (T64): si ya fallo demasiado, no se gasta ni el CAPTCHA.
+    const ip = obtenerIp(req);
+    const espera = await segundosDeBloqueo(email, ip);
+    if (espera > 0) {
+      res.set('Retry-After', String(espera));
+      return res.status(429).json({
+        error: {
+          codigo: 'DEMASIADOS_INTENTOS',
+          mensaje: `Demasiados intentos fallidos. Intenta de nuevo en ${Math.ceil(espera / 60)} minuto(s).`
         }
       });
     }
@@ -126,6 +144,7 @@ export const loginUsuario = async (req, res) => {
     }
 
     const { usuario, token } = resultado;
+    await limpiarFallos(email, ip);
 
     // Configurar la cookie HttpOnly según el contrato (§4.1)
     const isProduction = process.env.NODE_ENV === 'production';
@@ -144,6 +163,8 @@ export const loginUsuario = async (req, res) => {
   } catch (error) {
     // El servicio lanza este código si el correo no existe o la clave no coincide
     if (error.codigo === 'CREDENCIALES_INVALIDAS') {
+      await registrarFallo(req.body.email, obtenerIp(req))
+        .catch((e) => console.error('No se pudo registrar el intento fallido:', e.message));
       return res.status(401).json({
         error: {
           codigo: 'CREDENCIALES_INVALIDAS',

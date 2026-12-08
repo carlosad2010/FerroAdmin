@@ -14,6 +14,7 @@ DROP TABLE IF EXISTS parametros CASCADE;
 DROP TABLE IF EXISTS actividad CASCADE;
 DROP TABLE IF EXISTS tokens_recuperacion CASCADE;
 DROP TABLE IF EXISTS captchas CASCADE;
+DROP TABLE IF EXISTS intentos_login CASCADE;
 DROP TABLE IF EXISTS movimientos_inventario CASCADE;
 DROP TABLE IF EXISTS productos CASCADE;
 DROP TABLE IF EXISTS categorias CASCADE;
@@ -153,6 +154,14 @@ CREATE TABLE captchas (
     vence TIMESTAMPTZ NOT NULL
 );
 CREATE INDEX idx_captchas_vence ON captchas (vence);
+
+-- T64: limite de intentos de login
+CREATE TABLE intentos_login (
+    id BIGSERIAL PRIMARY KEY,
+    clave TEXT NOT NULL,
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_intentos_login_clave ON intentos_login (clave, creado_en);
 
 CREATE TABLE parametros (
     clave TEXT PRIMARY KEY,
